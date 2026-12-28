@@ -56,3 +56,15 @@ data class PendingOperationEntity(
     val baseRevision: Long?,
     val createdAt: Long,
 )
+
+
+@Entity(tableName = "sync_conflicts", indices = [Index("createdAt")])
+data class SyncConflictEntity(
+    @PrimaryKey val conflictId: String,
+    val entityType: String,
+    val entityId: String,
+    val serverRevision: Long,
+    val clientPayloadJson: String,
+    val serverPayloadJson: String,
+    val createdAt: Long,
+)
