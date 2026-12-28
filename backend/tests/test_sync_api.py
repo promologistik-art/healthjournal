@@ -93,3 +93,86 @@ def test_sync_push_is_idempotent_and_pull_acknowledges_tombstones() -> None:
         assert tombstones.status_code == 200
         assert tombstones.json()["changes"][0]["operation"] == "delete"
         assert tombstones.json()["changes"][0]["data"] is None
+
+
+def test_sync_conflicts_can_be_resolved_and_idempotency_keys_are_bound_to_payload() -> None:
+    with TestClient(app) as client:
+        _, session = _anonymous_session(client)
+        headers = {"Authorization": f"Bearer {session['access_token']}"}
+        entity_id = str(uuid4())
+        original = {
+            "operation_id": str(uuid4()),
+            "entity_type": "measurement",
+            "entity_id": entity_id,
+            "operation": "upsert",
+            "payload": {
+                "id": entity_id,
+                "kind": "pressure",
+                "measured_at": 1798466400000,
+                "systolic": 120,
+                "diastolic": 80,
+                "pulse": 70,
+                "comment": "server version",
+            },
+        }
+        created = client.post("/v1/sync/push", json={"mutations": [original]}, headers=headers)
+        assert created.status_code == 200
+        assert created.json()["results"][0]["status"] == "accepted"
+
+        reused_key = {
+            **original,
+            "payload": {**original["payload"], "systolic": 125},
+        }
+        rejected = client.post("/v1/sync/push", json={"mutations": [reused_key]}, headers=headers)
+        assert rejected.status_code == 409
+
+        client_mutation = {
+            **original,
+            "operation_id": str(uuid4()),
+            "payload": {**original["payload"], "systolic": 135, "comment": "client version"},
+        }
+        conflict_response = client.post(
+            "/v1/sync/push", json={"mutations": [client_mutation]}, headers=headers
+        )
+        assert conflict_response.status_code == 200
+        conflict = conflict_response.json()["results"][0]
+        assert conflict["status"] == "conflict"
+        assert conflict["server_data"]["systolic"] == 120
+
+        duplicate_conflict = client.post(
+            "/v1/sync/push", json={"mutations": [client_mutation]}, headers=headers
+        )
+        assert duplicate_conflict.status_code == 200
+        assert duplicate_conflict.json()["results"][0]["conflict_id"] == conflict["conflict_id"]
+
+        kept_client = client.post(
+            f"/v1/sync/conflicts/{conflict['conflict_id']}/resolve",
+            json={"resolution": "keep_client"},
+            headers=headers,
+        )
+        assert kept_client.status_code == 200
+        assert kept_client.json()["data"]["systolic"] == 135
+        assert kept_client.json()["revision"] == 2
+
+        duplicate_after_resolution = client.post(
+            "/v1/sync/push", json={"mutations": [client_mutation]}, headers=headers
+        )
+        assert duplicate_after_resolution.status_code == 200
+        assert duplicate_after_resolution.json()["results"][0]["status"] == "duplicate"
+
+        another_mutation = {
+            **original,
+            "operation_id": str(uuid4()),
+            "payload": {**original["payload"], "systolic": 140},
+        }
+        second_conflict = client.post(
+            "/v1/sync/push", json={"mutations": [another_mutation]}, headers=headers
+        ).json()["results"][0]
+        assert second_conflict["status"] == "conflict"
+        kept_server = client.post(
+            f"/v1/sync/conflicts/{second_conflict['conflict_id']}/resolve",
+            json={"resolution": "keep_server"},
+            headers=headers,
+        )
+        assert kept_server.status_code == 200
+        assert kept_server.json()["data"]["systolic"] == 135
