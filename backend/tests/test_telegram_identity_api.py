@@ -100,3 +100,72 @@ def test_telegram_login_payload_must_be_fresh(monkeypatch) -> None:
             assert expired.status_code == 401
     finally:
         get_settings.cache_clear()
+
+
+def test_linked_telegram_identity_recovers_existing_account_on_new_installation(monkeypatch) -> None:
+    bot_token = "123456:test-healthjournal-bot-token"
+    monkeypatch.setenv("HEALTHJOURNAL_TELEGRAM_BOT_TOKEN", bot_token)
+    get_settings.cache_clear()
+    try:
+        with TestClient(app) as client:
+            owner_headers = _session(client)
+            owner = client.get("/v1/account/me", headers=owner_headers).json()["account_id"]
+            telegram_payload = _signed_payload(bot_token, 1122334455)
+            linked = client.post(
+                "/v1/identities/telegram/link",
+                json=telegram_payload,
+                headers=owner_headers,
+            )
+            assert linked.status_code == 200
+
+            installation = {
+                "installation_id": str(uuid4()),
+                "installation_secret": "recovery-installation-secret-" + uuid4().hex,
+                "device_name": "Replacement Android device",
+            }
+            recovered = client.post(
+                "/v1/identities/telegram/recover",
+                json={**telegram_payload, **installation},
+            )
+            assert recovered.status_code == 200
+            assert recovered.json()["account_id"] == owner
+            assert recovered.json()["device_id"] != client.post(
+                "/v1/account/me", headers=owner_headers
+            ).json()["device_id"]
+
+            recovered_headers = {
+                "Authorization": f"Bearer {recovered.json()['access_token']}"
+            }
+            me = client.get("/v1/account/me", headers=recovered_headers)
+            assert me.status_code == 200
+            assert me.json()["account_id"] == owner
+
+            wrong_proof = client.post(
+                "/v1/identities/telegram/recover",
+                json={
+                    **telegram_payload,
+                    **installation,
+                    "installation_secret": "wrong-recovery-secret-" + uuid4().hex,
+                },
+            )
+            assert wrong_proof.status_code == 409
+    finally:
+        get_settings.cache_clear()
+
+
+def test_unlinked_telegram_identity_cannot_recover_an_account(monkeypatch) -> None:
+    bot_token = "123456:test-healthjournal-bot-token"
+    monkeypatch.setenv("HEALTHJOURNAL_TELEGRAM_BOT_TOKEN", bot_token)
+    get_settings.cache_clear()
+    try:
+        with TestClient(app) as client:
+            payload = {
+                **_signed_payload(bot_token, 5566778899),
+                "installation_id": str(uuid4()),
+                "installation_secret": "unlinked-recovery-secret-" + uuid4().hex,
+                "device_name": "Unknown device",
+            }
+            response = client.post("/v1/identities/telegram/recover", json=payload)
+            assert response.status_code == 404
+    finally:
+        get_settings.cache_clear()
