@@ -54,6 +54,27 @@ interface JournalDao {
     @Query("SELECT * FROM pending_operations ORDER BY createdAt")
     suspend fun pendingOperations(): List<PendingOperationEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM pending_operations WHERE entityId = :entityId)")
+    suspend fun hasPendingOperation(entityId: String): Boolean
+
+    @Query("UPDATE measurements SET revision = :revision, syncState = 'synced' WHERE id = :id")
+    suspend fun markMeasurementSynced(id: String, revision: Long)
+
+    @Query("UPDATE medications SET syncState = 'synced' WHERE id = :id")
+    suspend fun markMedicationSynced(id: String)
+
+    @Query("UPDATE medication_entries SET revision = :revision, syncState = 'synced' WHERE id = :id")
+    suspend fun markMedicationEntrySynced(id: String, revision: Long)
+
+    @Query("UPDATE measurements SET deleted = 1, syncState = 'synced', revision = :revision WHERE id = :id")
+    suspend fun applyMeasurementDeletion(id: String, revision: Long)
+
+    @Query("UPDATE medication_entries SET deleted = 1, syncState = 'synced', revision = :revision WHERE id = :id")
+    suspend fun applyMedicationEntryDeletion(id: String, revision: Long)
+
+    @Query("UPDATE medications SET deleted = 1, syncState = 'synced' WHERE id = :id")
+    suspend fun applyMedicationDeletion(id: String)
+
     @Query("DELETE FROM pending_operations WHERE operationId = :operationId")
     suspend fun removeOperation(operationId: String)
 
