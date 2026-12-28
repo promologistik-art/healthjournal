@@ -119,7 +119,11 @@ interface HealthJournalApi {
 
     companion object {
         fun create(baseUrl: String): HealthJournalApi {
-            require(baseUrl.startsWith("https://") || baseUrl.startsWith("http://10.0.2.2")) {
+            val parsedUrl = android.net.Uri.parse(baseUrl)
+            require(
+                parsedUrl.scheme == "https" ||
+                    (parsedUrl.scheme == "http" && parsedUrl.host == "10.0.2.2")
+            ) {
                 "API URL must use HTTPS (HTTP is allowed only for the Android emulator host)"
             }
             require(baseUrl.endsWith("/")) { "API base URL must end with '/'" }
