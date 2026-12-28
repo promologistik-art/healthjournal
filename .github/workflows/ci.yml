@@ -41,6 +41,12 @@ jobs:
       - run: python scripts/migrate.py
       - run: python -m compileall -q app scripts
       - run: pytest -q
+      - name: Validate Docker image
+        working-directory: .
+        run: docker build -f backend/Dockerfile -t healthjournal-api:ci .
+      - name: Validate Compose configuration
+        working-directory: .
+        run: cp .env.example .env && docker compose config --quiet
 
   android:
     runs-on: ubuntu-latest
