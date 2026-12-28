@@ -80,6 +80,9 @@ def test_patient_acceptance_controls_mentor_measurement_access_and_outbox() -> N
         )
         assert updated.status_code == 200
         assert updated.json()["permissions"] == []
+        hidden_notifications = client.get("/v1/care/notifications", headers=mentor_headers)
+        assert hidden_notifications.status_code == 200
+        assert hidden_notifications.json()["items"] == []
 
         denied_after_revoke = client.get(
             f"/v1/care/relationships/{relationship_id}/measurements?kind=pressure",
