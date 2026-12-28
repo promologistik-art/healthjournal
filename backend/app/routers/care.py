@@ -83,10 +83,6 @@ async def accept_invitation(
         if invitation["status"] != "pending":
             raise HTTPException(409, "Invitation is no longer pending")
         if invitation["expires_at"] <= datetime.now(timezone.utc):
-            await db.execute(
-                "UPDATE care_invitations SET status='expired' WHERE id=$1",
-                invitation["id"],
-            )
             raise HTTPException(410, "Invitation has expired")
         if invitation["invitee_account_id"] not in (None, patient_account_id):
             raise HTTPException(409, "Invitation was already addressed to another account")
