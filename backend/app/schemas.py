@@ -39,3 +39,24 @@ class SyncAckRequest(BaseModel):
 
 class SyncConflictResolveRequest(BaseModel):
     resolution: Literal["keep_server", "keep_client"]
+
+
+class CareInvitationCreateRequest(BaseModel):
+    expires_in_days: int = Field(default=7, ge=1, le=30)
+
+
+class CareInvitationAcceptRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+    permissions: list[Literal["view_pressure", "view_glucose", "view_history"]] = Field(
+        default_factory=list, max_length=3
+    )
+
+
+class CareInvitationDeclineRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+
+
+class CarePermissionsUpdateRequest(BaseModel):
+    permissions: list[Literal["view_pressure", "view_glucose", "view_history"]] = Field(
+        default_factory=list, max_length=3
+    )
