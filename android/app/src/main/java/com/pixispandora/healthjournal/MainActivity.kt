@@ -257,11 +257,14 @@ private fun PressureScreen(repository: JournalRepository) {
         Field(pulse, "Пульс (необязательно)", { pulse = it })
         OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
         DateTimeField(measuredAt) { measuredAt = it }
+        val top = systolic.toIntOrNull()
+        val bottom = diastolic.toIntOrNull()
+        val heartRate = pulse.toIntOrNull()
+        val pressureValid = top != null && top in 40..300 &&
+            bottom != null && bottom in 20..200 && top > bottom &&
+            (pulse.isBlank() || (heartRate != null && heartRate in 20..250))
         Button(onClick = {
-            val top = systolic.toIntOrNull()
-            val bottom = diastolic.toIntOrNull()
-            val heartRate = pulse.toIntOrNull()
-            if (top != null && bottom != null && top > bottom && (pulse.isBlank() || heartRate != null)) {
+            if (pressureValid && top != null && bottom != null) {
                 scope.launch {
                     repository.savePressure(systolic = top, diastolic = bottom, pulse = heartRate,
                         measuredAt = measuredAt, comment = comment.ifBlank { null })
@@ -269,7 +272,7 @@ private fun PressureScreen(repository: JournalRepository) {
                     measuredAt = System.currentTimeMillis()
                 }
             }
-        }, enabled = systolic.isNotBlank() && diastolic.isNotBlank()) { Text("Сохранить") }
+        }, enabled = pressureValid) { Text("Сохранить") }
         Text("История", style = MaterialTheme.typography.titleMedium)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(records, key = { it.id }) { item ->
@@ -315,9 +318,12 @@ private fun GlucoseScreen(repository: JournalRepository) {
         }
         OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
         DateTimeField(measuredAt) { measuredAt = it }
+        val glucoseNumber = value.replace(',', '.').toDoubleOrNull()
+        val glucoseValid = glucoseNumber != null && glucoseNumber.isFinite() &&
+            glucoseNumber > 0 && glucoseNumber <= 2000
         Button(onClick = {
-            val number = value.replace(',', '.').toDoubleOrNull()
-            if (number != null && number > 0) {
+            val number = glucoseNumber
+            if (number != null && glucoseValid) {
                 scope.launch {
                     repository.saveGlucose(value = number, unit = unit, measuredAt = measuredAt,
                         context = context, comment = comment.ifBlank { null })
@@ -325,7 +331,7 @@ private fun GlucoseScreen(repository: JournalRepository) {
                     measuredAt = System.currentTimeMillis()
                 }
             }
-        }, enabled = value.isNotBlank()) { Text("Сохранить") }
+        }, enabled = glucoseValid) { Text("Сохранить") }
         Text("История", style = MaterialTheme.typography.titleMedium)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(records, key = { it.id }) { item ->
@@ -347,17 +353,19 @@ private fun MedicationScreen(repository: JournalRepository) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var dose by remember { mutableStateOf("") }
-    var doseUnit by remember { mutableStateOf("ед.") }
+    var doseUnit by remember { mutableStateOf("") }
     var comment by remember { mutableStateOf("") }
     var takenAt by remember { mutableStateOf(System.currentTimeMillis()) }
     Page("Медикаменты") {
         Field(name, "Название препарата", { name = it })
         Field(dose, "Доза (необязательно)", { dose = it })
-        Field(doseUnit, "Единица дозы", { doseUnit = it })
+        Field(doseUnit, "Единица дозы (мг, мл, ед.)", { doseUnit = it })
         OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
         DateTimeField(takenAt) { takenAt = it }
+        val parsedDose = dose.replace(',', '.').toDoubleOrNull()
+        val doseValid = dose.isBlank() || (parsedDose != null && parsedDose.isFinite() && parsedDose > 0)
         Button(onClick = {
-            if (name.isNotBlank() && (dose.isBlank() || dose.replace(',', '.').toDoubleOrNull() != null)) {
+            if (name.isNotBlank() && doseValid) {
                 scope.launch {
                     val medication = catalog.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
                         ?: MedicationEntity(UUID.randomUUID().toString(), name.trim(), null, doseUnit.ifBlank { null }, null)
@@ -367,7 +375,7 @@ private fun MedicationScreen(repository: JournalRepository) {
                             id = UUID.randomUUID().toString(),
                             medicationId = medication.id,
                             medicationNameSnapshot = medication.name,
-                            dose = dose.replace(',', '.').toDoubleOrNull(),
+                            dose = parsedDose,
                             doseUnit = doseUnit.ifBlank { null },
                             takenAt = takenAt,
                             comment = comment.ifBlank { null },
@@ -377,7 +385,7 @@ private fun MedicationScreen(repository: JournalRepository) {
                     takenAt = System.currentTimeMillis()
                 }
             }
-        }, enabled = name.isNotBlank()) { Text("Записать приём") }
+        }, enabled = name.isNotBlank() && doseValid) { Text("Записать приём") }
         Text("История приёма", style = MaterialTheme.typography.titleMedium)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(entries, key = { it.id }) { item ->
