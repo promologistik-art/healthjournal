@@ -32,11 +32,11 @@ async def enqueue_measurement_notification(
         return
     await db.execute(
         "INSERT INTO care_notifications(relationship_id,entity_type,entity_id,notification_type) "
-        "SELECT DISTINCT cr.id,'measurement',$2,$3 "
+        "SELECT DISTINCT cr.id,'measurement'::text,$2::uuid,$3::text "
         "FROM care_relationships cr "
         "JOIN care_permissions cp ON cp.relationship_id=cr.id "
         "WHERE cr.patient_account_id=$1 AND cr.status='active' "
-        "AND cp.permission IN ($4,'view_history') "
+        "AND cp.permission IN ($4::text,'view_history') "
         "ON CONFLICT(relationship_id,entity_type,entity_id,notification_type) DO NOTHING",
         patient_account_id, measurement_id, f"new_{kind}", f"view_{kind}",
     )
