@@ -51,7 +51,7 @@ interface JournalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueue(operation: PendingOperationEntity)
 
-    @Query("SELECT * FROM pending_operations ORDER BY createdAt")
+    @Query("SELECT * FROM pending_operations ORDER BY createdAt, CASE entityType WHEN 'medication' THEN 0 ELSE 1 END")
     suspend fun pendingOperations(): List<PendingOperationEntity>
 
     @Query("SELECT EXISTS(SELECT 1 FROM pending_operations WHERE entityId = :entityId)")
