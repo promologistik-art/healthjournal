@@ -139,6 +139,19 @@ def test_linked_telegram_identity_recovers_existing_account_on_new_installation(
             assert me.status_code == 200
             assert me.json()["account_id"] == owner
 
+            devices = client.get("/v1/devices", headers=recovered_headers)
+            assert devices.status_code == 200
+            assert len(devices.json()["items"]) == 2
+            old_device_id = owner_profile["device_id"]
+            revoke_old = client.delete(
+                f"/v1/devices/{old_device_id}", headers=recovered_headers
+            )
+            assert revoke_old.status_code == 204
+            old_session = client.get("/v1/account/me", headers=owner_headers)
+            assert old_session.status_code == 401
+            recovered_session = client.get("/v1/account/me", headers=recovered_headers)
+            assert recovered_session.status_code == 200
+
             wrong_proof = client.post(
                 "/v1/identities/telegram/recover",
                 json={
