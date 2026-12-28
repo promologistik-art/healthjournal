@@ -31,7 +31,7 @@ jobs:
         working-directory: backend
     env:
       DATABASE_URL: postgresql://healthjournal:healthjournal@localhost:5432/healthjournal
-      JWT_SECRET: ci-test-secret-change-me
+      JWT_SECRET: ci-test-secret-change-me-with-at-least-32-bytes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,9 +54,12 @@ jobs:
         with:
           gradle-version: "8.9"
       - run: gradle -p android :app:assembleDebug
+      - run: gradle -p android :app:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: healthjournal-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
