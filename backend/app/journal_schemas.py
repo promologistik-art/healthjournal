@@ -50,3 +50,10 @@ class MedicationEntryCreate(BaseModel):
     dose: Decimal | None = Field(default=None, gt=0)
     dose_unit: str | None = Field(default=None, max_length=40)
     comment: str | None = Field(default=None, max_length=4000)
+
+
+class MedicationEntryPatch(BaseModel):
+    taken_at: datetime | None = None
+    dose: Decimal | None = Field(default=None, gt=0)
+    dose_unit: str | None = Field(default=None, max_length=40)
+    comment: str | None = Field(default=None, max_length=4000)
