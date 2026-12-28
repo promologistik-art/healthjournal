@@ -44,6 +44,7 @@ import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
 import kotlinx.coroutines.launch
 import java.util.UUID
+import org.json.JSONObject
 
 private val sections = listOf("Главная", "Давление", "Глюкоза", "Медикаменты", "Отчёты")
 
@@ -149,7 +150,9 @@ private fun HomeScreen(repository: JournalRepository, accountStatus: String) {
                                 else -> "Запись о приёме медикамента"
                             } + " · ${conflict.entityId.take(8)}"
                         )
-                        Text("На сервере и на устройстве есть разные версии. Выберите, какую оставить.")
+                        Text("На устройстве: ${conflictSummary(conflict.entityType, conflict.clientPayloadJson)}")
+                        Text("На сервере: ${conflictSummary(conflict.entityType, conflict.serverPayloadJson)}")
+                        Text("Выберите, какую версию оставить.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = {
                                 scope.launch {
@@ -403,3 +406,24 @@ private fun ReportsScreen(repository: JournalRepository) {
 
 private fun csvEscape(value: String): String =
     "\"" + value.replace("\"", "\"\"") + "\""
+
+
+private fun conflictSummary(entityType: String, json: String): String {
+    val data = runCatching { JSONObject(json) }.getOrNull() ?: return "Данные недоступны"
+    return when (entityType) {
+        "measurement" -> {
+            if (data.optString("kind") == "pressure") {
+                "${data.optString("systolic", "—")}/${data.optString("diastolic", "—")} мм рт. ст."
+            } else {
+                "${data.optString("value", "—")} ${data.optString("unit", "")}"
+            }
+        }
+        "medication" -> data.optString("name", "Медикамент")
+        else -> {
+            val name = data.optString("medication_name_snapshot", "Приём медикамента")
+            val dose = data.optString("dose", "")
+            val unit = data.optString("dose_unit", "")
+            listOf(name, dose, unit).filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
+}
