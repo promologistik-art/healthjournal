@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.pixispandora.healthjournal.data.JournalRepository
+import com.pixispandora.healthjournal.data.auth.AccountBootstrapper
+import com.pixispandora.healthjournal.data.remote.HealthJournalApi
 import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
 import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
@@ -54,6 +57,18 @@ private fun HealthJournalApp() {
     val database = remember { HealthJournalDatabase.get(context) }
     val repository = remember { JournalRepository(database.journalDao()) }
     var selected by remember { mutableIntStateOf(0) }
+    var accountStatus by remember { mutableStateOf("Локальный режим") }
+
+    LaunchedEffect(Unit) {
+        if (BuildConfig.API_BASE_URL.isNotBlank()) {
+            accountStatus = "Подключение к облаку…"
+            accountStatus = runCatching {
+                val api = HealthJournalApi.create(BuildConfig.API_BASE_URL)
+                val session = AccountBootstrapper(context, api).ensureAnonymousAccount()
+                "Облачный аккаунт: ${session.accountId.take(8)}"
+            }.getOrElse { "Облако недоступно — записи сохраняются локально" }
+        }
+    }
 
     MaterialTheme {
         Scaffold(
@@ -75,7 +90,7 @@ private fun HealthJournalApp() {
                 color = MaterialTheme.colorScheme.background,
             ) {
                 when (selected) {
-                    0 -> HomeScreen(repository)
+                    0 -> HomeScreen(repository, accountStatus)
                     1 -> PressureScreen(repository)
                     2 -> GlucoseScreen(repository)
                     3 -> MedicationScreen(repository)
@@ -109,7 +124,7 @@ private fun Field(value: String, label: String, onValue: (String) -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(repository: JournalRepository) {
+private fun HomeScreen(repository: JournalRepository, accountStatus: String) {
     val measurements by repository.measurements().collectAsState(initial = emptyList())
     val entries by repository.medicationEntries().collectAsState(initial = emptyList())
     Page("Журнал здоровья") {
