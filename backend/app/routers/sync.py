@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 from decimal import Decimal
 from uuid import UUID
 
@@ -7,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.db import get_connection
 from app.dependencies import current_account
-from app.schemas import SyncAckRequest, SyncPushRequest
+from app.schemas import SyncAckRequest, SyncConflictResolveRequest, SyncPushRequest
 
 router = APIRouter(prefix="/sync", tags=["sync"])
 
@@ -69,10 +70,20 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                 f"{account_id}:{mutation.operation_id}",
             )
             previous = await db.fetchrow(
-                "SELECT result_revision FROM sync_mutations WHERE account_id=$1 AND operation_id=$2",
+                "SELECT result_revision,entity_type,entity_id,payload,operation,base_revision "
+                "FROM sync_mutations WHERE account_id=$1 AND operation_id=$2",
                 account_id, mutation.operation_id,
             )
             if previous is not None:
+                previous_payload = previous["payload"]
+                if isinstance(previous_payload, str):
+                    previous_payload = json.loads(previous_payload)
+                if (previous["entity_type"] != mutation.entity_type
+                        or previous["entity_id"] != mutation.entity_id
+                        or previous_payload != mutation.payload
+                        or previous["operation"] != mutation.operation
+                        or previous["base_revision"] != mutation.base_revision):
+                    raise HTTPException(409, "Idempotency key was reused for a different mutation")
                 results.append({
                     "operation_id": str(mutation.operation_id),
                     "status": "duplicate",
@@ -87,19 +98,25 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                     continue
                 if mutation.base_revision is None or current.get("revision", 1) != mutation.base_revision:
                     server_revision = current.get("revision", 1)
-                    await db.execute(
+                    conflict_id = await db.fetchval(
                         "INSERT INTO sync_conflicts(account_id,device_id,entity_type,entity_id,"
                         "server_revision,client_revision,client_payload,server_payload) "
-                        "VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)",
+                        "VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) RETURNING id",
                         account_id, device_id, mutation.entity_type, mutation.entity_id,
                         server_revision, mutation.base_revision or 0,
-                        __import__("json").dumps(mutation.payload),
-                        __import__("json").dumps(current, default=str),
+                        json.dumps({
+                            "operation": mutation.operation,
+                            "base_revision": mutation.base_revision,
+                            "payload": mutation.payload,
+                        }, sort_keys=True),
+                        json.dumps(current, default=str, sort_keys=True),
                     )
                     results.append({
                         "operation_id": str(mutation.operation_id),
                         "status": "conflict",
+                        "conflict_id": str(conflict_id),
                         "server_revision": server_revision,
+                        "server_data": current,
                     })
                     continue
                 revision = current.get("revision", 1) + 1
@@ -122,10 +139,26 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
             else:
                 data = mutation.payload
                 if current is not None:
+                    server_revision = current.get("revision", 1)
+                    conflict_id = await db.fetchval(
+                        "INSERT INTO sync_conflicts(account_id,device_id,entity_type,entity_id,"
+                        "server_revision,client_revision,client_payload,server_payload) "
+                        "VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) RETURNING id",
+                        account_id, device_id, mutation.entity_type, mutation.entity_id,
+                        server_revision, mutation.base_revision or 0,
+                        json.dumps({
+                            "operation": mutation.operation,
+                            "base_revision": mutation.base_revision,
+                            "payload": mutation.payload,
+                        }, sort_keys=True),
+                        json.dumps(current, default=str, sort_keys=True),
+                    )
                     results.append({
                         "operation_id": str(mutation.operation_id),
                         "status": "conflict",
-                        "server_revision": current.get("revision", 1),
+                        "conflict_id": str(conflict_id),
+                        "server_revision": server_revision,
+                        "server_data": current,
                     })
                     continue
                 if mutation.entity_type == "measurement":
@@ -186,10 +219,12 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                 db, account_id, mutation.entity_type, mutation.entity_id, revision, operation,
             )
             await db.execute(
-                "INSERT INTO sync_mutations(account_id,operation_id,entity_type,entity_id,payload,result_revision) "
-                "VALUES($1,$2,$3,$4,$5::jsonb,$6)",
+                "INSERT INTO sync_mutations(account_id,operation_id,entity_type,entity_id,payload,"
+                "result_revision,operation,base_revision) "
+                "VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8)",
                 account_id, mutation.operation_id, mutation.entity_type, mutation.entity_id,
-                __import__("json").dumps(mutation.payload), revision,
+                json.dumps(mutation.payload, sort_keys=True), revision,
+                mutation.operation, mutation.base_revision,
             )
             results.append({
                 "operation_id": str(mutation.operation_id),
