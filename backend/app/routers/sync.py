@@ -282,3 +282,133 @@ async def acknowledge_changes(payload: SyncAckRequest, identity=Depends(current_
             device_id, account_id, payload.sequence,
         )
     return {"acknowledged_sequence": payload.sequence}
+
+
+@router.post("/conflicts/{conflict_id}/resolve")
+async def resolve_conflict(
+    conflict_id: UUID,
+    payload: SyncConflictResolveRequest,
+    identity=Depends(current_account),
+    db: asyncpg.Connection = Depends(get_connection),
+):
+    account_id, device_id = identity
+    async with db.transaction():
+        conflict = await db.fetchrow(
+            "SELECT id,entity_type,entity_id,server_revision,client_payload,status "
+            "FROM sync_conflicts WHERE id=$1 AND account_id=$2 FOR UPDATE",
+            conflict_id, account_id,
+        )
+        if conflict is None:
+            raise HTTPException(404, "Conflict not found")
+        current = await _snapshot(db, account_id, conflict["entity_type"], conflict["entity_id"])
+        if current is None:
+            raise HTTPException(409, "Conflicting server record no longer exists")
+        if conflict["status"] == "resolved":
+            return {
+                "status": "resolved",
+                "resolution": conflict["resolution"],
+                "entity_type": conflict["entity_type"],
+                "entity_id": str(conflict["entity_id"]),
+                "revision": current.get("revision", 1),
+                "data": current,
+            }
+
+        if payload.resolution == "keep_client":
+            client = conflict["client_payload"]
+            if isinstance(client, str):
+                client = json.loads(client)
+            operation = client.get("operation", "upsert")
+            data = client.get("payload") or {}
+            entity_type = conflict["entity_type"]
+            entity_id = conflict["entity_id"]
+            current_revision = current.get("revision", 1)
+            if entity_type != "medication" and current_revision != conflict["server_revision"]:
+                raise HTTPException(409, "Server record changed again; refresh the conflict before resolving")
+
+            if operation == "delete":
+                if entity_type == "measurement":
+                    revision = current_revision + 1
+                    await db.execute(
+                        "UPDATE measurements SET deleted_at=now(),revision=$3,updated_at=now() "
+                        "WHERE id=$1 AND account_id=$2", entity_id, account_id, revision,
+                    )
+                elif entity_type == "medication_entry":
+                    revision = current_revision + 1
+                    await db.execute(
+                        "UPDATE medication_entries SET deleted_at=now(),revision=$3,updated_at=now() "
+                        "WHERE id=$1 AND account_id=$2", entity_id, account_id, revision,
+                    )
+                else:
+                    revision = 1
+                    await db.execute(
+                        "UPDATE medications SET deleted_at=now(),updated_at=now() "
+                        "WHERE id=$1 AND account_id=$2", entity_id, account_id,
+                    )
+                change_operation = "delete"
+            elif entity_type == "measurement":
+                if data.get("kind") != current.get("kind"):
+                    raise HTTPException(422, "Measurement kind cannot be changed")
+                revision = current_revision + 1
+                await db.execute(
+                    "UPDATE measurements SET measured_at=$3,comment=$4,revision=$5,updated_at=now() "
+                    "WHERE id=$1 AND account_id=$2",
+                    entity_id, account_id, _timestamp(data["measured_at"]), data.get("comment"), revision,
+                )
+                if data["kind"] == "pressure":
+                    await db.execute(
+                        "UPDATE pressure_details SET systolic=$2,diastolic=$3,pulse=$4 WHERE measurement_id=$1",
+                        entity_id, data["systolic"], data["diastolic"], data.get("pulse"),
+                    )
+                else:
+                    await db.execute(
+                        "UPDATE glucose_details SET value=$2,unit=$3,measurement_context=$4 WHERE measurement_id=$1",
+                        entity_id, Decimal(str(data["value"])), data["unit"], data.get("measurement_context"),
+                    )
+                change_operation = "upsert"
+            elif entity_type == "medication":
+                revision = 1
+                await db.execute(
+                    "UPDATE medications SET name=$3,form=$4,default_dose_unit=$5,notes=$6,"
+                    "deleted_at=NULL,updated_at=now() WHERE id=$1 AND account_id=$2",
+                    entity_id, account_id, data["name"].strip(), data.get("form"),
+                    data.get("default_dose_unit"), data.get("notes"),
+                )
+                change_operation = "upsert"
+            else:
+                revision = current_revision + 1
+                medication = await db.fetchrow(
+                    "SELECT name,default_dose_unit FROM medications "
+                    "WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL",
+                    UUID(str(data["medication_id"])), account_id,
+                )
+                if medication is None:
+                    raise HTTPException(409, "Medication must exist before resolving this entry")
+                await db.execute(
+                    "UPDATE medication_entries SET medication_id=$3,medication_name_snapshot=$4,"
+                    "dose=$5,dose_unit=$6,taken_at=$7,comment=$8,revision=$9,deleted_at=NULL,updated_at=now() "
+                    "WHERE id=$1 AND account_id=$2",
+                    entity_id, account_id, UUID(str(data["medication_id"])), medication["name"],
+                    Decimal(str(data["dose"])) if data.get("dose") is not None else None,
+                    data.get("dose_unit") or medication["default_dose_unit"],
+                    _timestamp(data["taken_at"]), data.get("comment"), revision,
+                )
+                change_operation = "upsert"
+
+            await _record_change(db, account_id, entity_type, entity_id, revision, change_operation)
+        else:
+            revision = current.get("revision", 1)
+
+        await db.execute(
+            "UPDATE sync_conflicts SET status='resolved',resolution=$3,resolved_at=now() "
+            "WHERE id=$1 AND account_id=$2",
+            conflict_id, account_id, payload.resolution,
+        )
+        resolved = await _snapshot(db, account_id, conflict["entity_type"], conflict["entity_id"])
+    return {
+        "status": "resolved",
+        "resolution": payload.resolution,
+        "entity_type": conflict["entity_type"],
+        "entity_id": str(conflict["entity_id"]),
+        "revision": revision,
+        "data": resolved,
+    }
