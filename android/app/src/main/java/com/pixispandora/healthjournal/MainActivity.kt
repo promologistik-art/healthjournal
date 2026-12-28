@@ -1,11 +1,14 @@
 package com.pixispandora.healthjournal
 
 import android.os.Bundle
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -47,6 +52,15 @@ import java.util.UUID
 import org.json.JSONObject
 
 private val sections = listOf("Главная", "Давление", "Глюкоза", "Медикаменты", "Отчёты")
+private val glucoseContexts = listOf(
+    null to "Не указано",
+    "fasting" to "Натощак",
+    "before_meal" to "До еды",
+    "after_meal" to "После еды",
+    "two_hours_after_meal" to "Через 2 часа после еды",
+    "before_sleep" to "Перед сном",
+    "other" to "Другое",
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,6 +143,40 @@ private fun Field(value: String, label: String, onValue: (String) -> Unit) {
 }
 
 @Composable
+private fun DateTimeField(value: Long, onChange: (Long) -> Unit) {
+    val context = LocalContext.current
+    Button(onClick = {
+        val selected = java.util.Calendar.getInstance().apply { timeInMillis = value }
+        DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                selected.set(java.util.Calendar.YEAR, year)
+                selected.set(java.util.Calendar.MONTH, month)
+                selected.set(java.util.Calendar.DAY_OF_MONTH, day)
+                TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        selected.set(java.util.Calendar.HOUR_OF_DAY, hour)
+                        selected.set(java.util.Calendar.MINUTE, minute)
+                        selected.set(java.util.Calendar.SECOND, 0)
+                        selected.set(java.util.Calendar.MILLISECOND, 0)
+                        onChange(selected.timeInMillis)
+                    },
+                    selected.get(java.util.Calendar.HOUR_OF_DAY),
+                    selected.get(java.util.Calendar.MINUTE),
+                    true,
+                ).show()
+            },
+            selected.get(java.util.Calendar.YEAR),
+            selected.get(java.util.Calendar.MONTH),
+            selected.get(java.util.Calendar.DAY_OF_MONTH),
+        ).show()
+    }) {
+        Text("Дата и время: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(value)))
+    }
+}
+
+@Composable
 private fun HomeScreen(repository: JournalRepository, accountStatus: String) {
     val measurements by repository.measurements().collectAsState(initial = emptyList())
     val entries by repository.medicationEntries().collectAsState(initial = emptyList())
@@ -202,11 +250,13 @@ private fun PressureScreen(repository: JournalRepository) {
     var diastolic by remember { mutableStateOf("") }
     var pulse by remember { mutableStateOf("") }
     var comment by remember { mutableStateOf("") }
+    var measuredAt by remember { mutableStateOf(System.currentTimeMillis()) }
     Page("Давление") {
         Field(systolic, "Верхнее давление", { systolic = it })
         Field(diastolic, "Нижнее давление", { diastolic = it })
         Field(pulse, "Пульс (необязательно)", { pulse = it })
         OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
+        DateTimeField(measuredAt) { measuredAt = it }
         Button(onClick = {
             val top = systolic.toIntOrNull()
             val bottom = diastolic.toIntOrNull()
@@ -214,8 +264,9 @@ private fun PressureScreen(repository: JournalRepository) {
             if (top != null && bottom != null && top > bottom && (pulse.isBlank() || heartRate != null)) {
                 scope.launch {
                     repository.savePressure(systolic = top, diastolic = bottom, pulse = heartRate,
-                        measuredAt = System.currentTimeMillis(), comment = comment.ifBlank { null })
+                        measuredAt = measuredAt, comment = comment.ifBlank { null })
                     systolic = ""; diastolic = ""; pulse = ""; comment = ""
+                    measuredAt = System.currentTimeMillis()
                 }
             }
         }, enabled = systolic.isNotBlank() && diastolic.isNotBlank()) { Text("Сохранить") }
@@ -239,23 +290,39 @@ private fun GlucoseScreen(repository: JournalRepository) {
     val scope = rememberCoroutineScope()
     var value by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("mmol_l") }
-    var context by remember { mutableStateOf("") }
+    var context by remember { mutableStateOf<String?>(null) }
+    var contextExpanded by remember { mutableStateOf(false) }
     var comment by remember { mutableStateOf("") }
+    var measuredAt by remember { mutableStateOf(System.currentTimeMillis()) }
     Page("Глюкоза") {
         Field(value, "Показатель", { value = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { unit = "mmol_l" }, enabled = unit != "mmol_l") { Text("ммоль/л") }
             Button(onClick = { unit = "mg_dl" }, enabled = unit != "mg_dl") { Text("мг/дл") }
         }
-        Field(context, "Контекст (например, натощак)", { context = it })
+        Box {
+            Button(onClick = { contextExpanded = true }) {
+                Text(glucoseContexts.first { it.first == context }.second)
+            }
+            DropdownMenu(expanded = contextExpanded, onDismissRequest = { contextExpanded = false }) {
+                glucoseContexts.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.second) },
+                        onClick = { context = option.first; contextExpanded = false },
+                    )
+                }
+            }
+        }
         OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
+        DateTimeField(measuredAt) { measuredAt = it }
         Button(onClick = {
             val number = value.replace(',', '.').toDoubleOrNull()
             if (number != null && number > 0) {
                 scope.launch {
-                    repository.saveGlucose(value = number, unit = unit, measuredAt = System.currentTimeMillis(),
-                        context = context.ifBlank { null }, comment = comment.ifBlank { null })
-                    value = ""; context = ""; comment = ""
+                    repository.saveGlucose(value = number, unit = unit, measuredAt = measuredAt,
+                        context = context, comment = comment.ifBlank { null })
+                    value = ""; context = null; comment = ""
+                    measuredAt = System.currentTimeMillis()
                 }
             }
         }, enabled = value.isNotBlank()) { Text("Сохранить") }
@@ -282,11 +349,13 @@ private fun MedicationScreen(repository: JournalRepository) {
     var dose by remember { mutableStateOf("") }
     var doseUnit by remember { mutableStateOf("ед.") }
     var comment by remember { mutableStateOf("") }
+    var takenAt by remember { mutableStateOf(System.currentTimeMillis()) }
     Page("Медикаменты") {
         Field(name, "Название препарата", { name = it })
         Field(dose, "Доза (необязательно)", { dose = it })
         Field(doseUnit, "Единица дозы", { doseUnit = it })
         OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
+        DateTimeField(takenAt) { takenAt = it }
         Button(onClick = {
             if (name.isNotBlank() && (dose.isBlank() || dose.replace(',', '.').toDoubleOrNull() != null)) {
                 scope.launch {
@@ -300,11 +369,12 @@ private fun MedicationScreen(repository: JournalRepository) {
                             medicationNameSnapshot = medication.name,
                             dose = dose.replace(',', '.').toDoubleOrNull(),
                             doseUnit = doseUnit.ifBlank { null },
-                            takenAt = System.currentTimeMillis(),
+                            takenAt = takenAt,
                             comment = comment.ifBlank { null },
                         )
                     )
                     name = ""; dose = ""; comment = ""
+                    takenAt = System.currentTimeMillis()
                 }
             }
         }, enabled = name.isNotBlank()) { Text("Записать приём") }
