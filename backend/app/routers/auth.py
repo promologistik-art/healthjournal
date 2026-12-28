@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 import asyncpg
+import jwt
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.config import get_settings
 from app.db import get_connection
@@ -9,6 +11,7 @@ from app.schemas import AnonymousAccountRequest, RefreshRequest, LogoutRequest
 from app.security import create_access_token, hash_refresh_token
 
 router = APIRouter(tags=["authentication"])
+bearer = HTTPBearer(auto_error=False)
 
 def _session_response(account_id: UUID, device_id: UUID, session_id: UUID, refresh: str):
     return {
@@ -85,3 +88,37 @@ async def logout(
         hash_refresh_token(payload.refresh_token),
     )
     return None
+
+@router.get("/account/me")
+async def account_me(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    connection: asyncpg.Connection = Depends(get_connection),
+):
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Authentication required")
+    try:
+        claims = jwt.decode(
+            credentials.credentials,
+            get_settings().jwt_secret,
+            algorithms=["HS256"],
+            options={"require": ["sub", "device_id", "session_id", "exp"]},
+        )
+        if claims.get("type") != "access":
+            raise ValueError("Wrong token type")
+        account_id, device_id, session_id = (
+            UUID(claims["sub"]), UUID(claims["device_id"]), UUID(claims["session_id"])
+        )
+    except (jwt.InvalidTokenError, ValueError, KeyError):
+        raise HTTPException(status_code=401, detail="Invalid access token") from None
+
+    session = await connection.fetchrow(
+        "SELECT 1 FROM auth_sessions s JOIN devices d ON d.id=s.device_id "
+        "JOIN accounts a ON a.id=s.account_id "
+        "WHERE s.id=$1 AND s.account_id=$2 AND s.device_id=$3 "
+        "AND s.revoked_at IS NULL AND s.expires_at>now() "
+        "AND d.revoked_at IS NULL AND a.status='active' AND a.deleted_at IS NULL",
+        session_id, account_id, device_id,
+    )
+    if session is None:
+        raise HTTPException(status_code=401, detail="Session is no longer active")
+    return {"account_id": str(account_id), "device_id": str(device_id)}
