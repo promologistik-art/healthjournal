@@ -1,15 +1,21 @@
 package com.pixispandora.healthjournal.data
 
 import android.content.Context
+import com.pixispandora.healthjournal.BuildConfig
 import com.pixispandora.healthjournal.data.sync.SyncScheduler
 import com.pixispandora.healthjournal.data.local.JournalDao
 import com.pixispandora.healthjournal.data.local.MeasurementEntity
 import com.pixispandora.healthjournal.data.local.PendingOperationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
+import com.pixispandora.healthjournal.data.local.SyncConflictEntity
+import com.pixispandora.healthjournal.data.auth.AccountBootstrapper
+import com.pixispandora.healthjournal.data.remote.HealthJournalApi
+import com.pixispandora.healthjournal.data.remote.SyncConflictResolveRequest
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.util.UUID
+import java.time.Instant
 
 class JournalRepository(private val dao: JournalDao, private val appContext: Context) {
     fun measurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements()
@@ -17,6 +23,95 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
     fun glucoseMeasurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements("glucose")
     fun medications(): Flow<List<MedicationEntity>> = dao.observeMedications()
     fun medicationEntries(): Flow<List<MedicationEntryEntity>> = dao.observeMedicationEntries()
+
+    fun syncConflicts(): Flow<List<SyncConflictEntity>> = dao.observeSyncConflicts()
+
+    suspend fun resolveSyncConflict(conflict: SyncConflictEntity, resolution: String) {
+        require(resolution in setOf("keep_server", "keep_client"))
+        require(BuildConfig.API_BASE_URL.isNotBlank()) { "Облачный API не настроен" }
+        val api = HealthJournalApi.create(BuildConfig.API_BASE_URL)
+        val session = AccountBootstrapper(appContext, api).ensureAnonymousAccount()
+        val response = api.resolveConflict(
+            authorization = "Bearer ${session.accessToken}",
+            conflictId = conflict.conflictId,
+            request = SyncConflictResolveRequest(resolution),
+        )
+        val data = response.data ?: error("Сервер не вернул актуальную запись")
+        val deleted = data["deleted_at"] != null
+        when (response.entityType) {
+            "measurement" -> {
+                if (deleted) {
+                    dao.applyMeasurementDeletion(response.entityId, response.revision)
+                } else {
+                    dao.putMeasurement(
+                        MeasurementEntity(
+                            id = response.entityId,
+                            kind = data["kind"].asText(),
+                            measuredAt = data["measured_at"].asEpochMillis(),
+                            comment = data["comment"] as? String,
+                            systolic = data["systolic"].asIntOrNull(),
+                            diastolic = data["diastolic"].asIntOrNull(),
+                            pulse = data["pulse"].asIntOrNull(),
+                            glucoseValue = data["value"].asDoubleOrNull(),
+                            glucoseUnit = data["unit"] as? String,
+                            glucoseContext = data["measurement_context"] as? String,
+                            revision = response.revision,
+                            deleted = false,
+                            syncState = "synced",
+                        )
+                    )
+                }
+            }
+            "medication" -> {
+                if (deleted) {
+                    dao.applyMedicationDeletion(response.entityId)
+                } else {
+                    dao.putMedication(
+                        MedicationEntity(
+                            id = response.entityId,
+                            name = data["name"].asText(),
+                            form = data["form"] as? String,
+                            defaultDoseUnit = data["default_dose_unit"] as? String,
+                            notes = data["notes"] as? String,
+                            deleted = false,
+                            syncState = "synced",
+                        )
+                    )
+                }
+            }
+            "medication_entry" -> {
+                if (deleted) {
+                    dao.applyMedicationEntryDeletion(response.entityId, response.revision)
+                } else {
+                    dao.putMedicationEntry(
+                        MedicationEntryEntity(
+                            id = response.entityId,
+                            medicationId = data["medication_id"].asText(),
+                            medicationNameSnapshot = data["medication_name_snapshot"].asText(),
+                            dose = data["dose"].asDoubleOrNull(),
+                            doseUnit = data["dose_unit"] as? String,
+                            takenAt = data["taken_at"].asEpochMillis(),
+                            comment = data["comment"] as? String,
+                            revision = response.revision,
+                            deleted = false,
+                            syncState = "synced",
+                        )
+                    )
+                }
+            }
+        }
+        dao.removeSyncConflict(conflict.conflictId)
+        SyncScheduler.enqueue(appContext)
+    }
+
+    private fun Any?.asText(): String = this?.toString() ?: error("Required sync field is missing")
+    private fun Any?.asIntOrNull(): Int? = (this as? Number)?.toInt()
+    private fun Any?.asDoubleOrNull(): Double? = (this as? Number)?.toDouble()
+    private fun Any?.asEpochMillis(): Long = when (this) {
+        is Number -> toLong()
+        null -> error("Required timestamp is missing")
+        else -> Instant.parse(toString()).toEpochMilli()
+    }
 
     suspend fun savePressure(
         id: String = UUID.randomUUID().toString(),
