@@ -138,10 +138,6 @@ async def decline_invitation(
         if invitation["status"] != "pending":
             raise HTTPException(409, "Invitation is no longer pending")
         if invitation["expires_at"] <= datetime.now(timezone.utc):
-            await db.execute(
-                "UPDATE care_invitations SET status='expired' WHERE id=$1",
-                invitation["id"],
-            )
             raise HTTPException(410, "Invitation has expired")
         await db.execute(
             "UPDATE care_invitations SET invitee_account_id=$2,status='declined',responded_at=now() "
