@@ -63,7 +63,7 @@ jobs:
       - run: gradle -p android :app:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: healthjournal-debug-apk
+          name: healthjournal-android-builds
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/bundle/release/app-release.aab
