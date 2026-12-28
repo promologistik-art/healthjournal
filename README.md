@@ -35,7 +35,8 @@ The optional mentor notification dispatcher runs only with the `notifications` p
 set `HEALTHJOURNAL_TELEGRAM_BOT_TOKEN` to a **dedicated HealthJournal bot** token, then run
 `docker compose --profile notifications up -d notification-worker`. Never reuse the production
 bot token. Telegram identities must be verified and linked to accounts before notifications can
-be delivered; the linking flow is not yet enabled.
+be delivered. The backend verifies Telegram Login Widget signatures, but the Android UI/deep-link
+flow for linking an identity is not yet included.
 
 ## Android builds
 
