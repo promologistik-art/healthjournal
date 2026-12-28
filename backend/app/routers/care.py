@@ -274,6 +274,10 @@ async def list_pending_notifications(
         "SELECT n.id,n.entity_type,n.entity_id,n.notification_type,n.created_at "
         "FROM care_notifications n JOIN care_relationships cr ON cr.id=n.relationship_id "
         "WHERE cr.mentor_account_id=$1 AND cr.status='active' AND n.status='pending' "
+        "AND EXISTS (SELECT 1 FROM care_permissions cp WHERE cp.relationship_id=cr.id "
+        "AND cp.permission IN (CASE n.notification_type "
+        "WHEN 'new_pressure' THEN 'view_pressure' WHEN 'new_glucose' THEN 'view_glucose' "
+        "ELSE 'view_history' END,'view_history')) "
         "ORDER BY n.created_at",
         mentor_account_id,
     )
