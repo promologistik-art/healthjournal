@@ -130,6 +130,7 @@ private fun HomeScreen(repository: JournalRepository, accountStatus: String) {
     val measurements by repository.measurements().collectAsState(initial = emptyList())
     val entries by repository.medicationEntries().collectAsState(initial = emptyList())
     Page("Журнал здоровья") {
+        Text(accountStatus, style = MaterialTheme.typography.bodySmall)
         Text("Измерений: ${measurements.size}")
         Text("Записей о приёме медикаментов: ${entries.size}")
         Text("Последние записи", style = MaterialTheme.typography.titleMedium)
