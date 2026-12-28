@@ -2,8 +2,11 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main, feature/mvp-foundation]
+  workflow_dispatch:
+
+concurrency:
+  group: healthjournal-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
