@@ -27,6 +27,12 @@ interface JournalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putMedication(item: MedicationEntity)
 
+    @Transaction
+    suspend fun saveMedication(item: MedicationEntity, operation: PendingOperationEntity) {
+        putMedication(item)
+        enqueue(operation)
+    }
+
     @Query("SELECT * FROM medication_entries WHERE deleted = 0 ORDER BY takenAt DESC")
     fun observeMedicationEntries(): Flow<List<MedicationEntryEntity>>
 
