@@ -121,7 +121,8 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         measuredAt: Long,
         comment: String?,
     ) {
-        require(systolic > diastolic)
+        require(systolic in 40..300 && diastolic in 20..200 && systolic > diastolic)
+        require(pulse == null || pulse in 20..250)
         val item = MeasurementEntity(
             id = id, kind = "pressure", measuredAt = measuredAt, comment = comment,
             systolic = systolic, diastolic = diastolic, pulse = pulse,
@@ -144,7 +145,7 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         context: String?,
         comment: String?,
     ) {
-        require(value > 0 && unit in setOf("mmol_l", "mg_dl"))
+        require(value.isFinite() && value > 0 && value <= 2000 && unit in setOf("mmol_l", "mg_dl"))
         val item = MeasurementEntity(
             id = id, kind = "glucose", measuredAt = measuredAt, comment = comment,
             glucoseValue = value, glucoseUnit = unit, glucoseContext = context,
