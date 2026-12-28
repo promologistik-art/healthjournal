@@ -15,11 +15,14 @@ interface JournalDao {
     @Query("SELECT * FROM measurements WHERE kind = :kind AND deleted = 0 ORDER BY measuredAt DESC")
     fun observeMeasurements(kind: String): Flow<List<MeasurementEntity>>
 
+    @Query("SELECT * FROM measurements WHERE id = :id AND deleted = 0 LIMIT 1")
+    suspend fun getMeasurement(id: String): MeasurementEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putMeasurement(item: MeasurementEntity)
 
-    @Query("UPDATE measurements SET deleted = 1, syncState = 'pending', revision = revision + 1 WHERE id = :id")
-    suspend fun markMeasurementDeleted(id: String)
+    @Query("UPDATE measurements SET deleted = 1, syncState = 'pending', revision = revision + 1 WHERE id = :id AND deleted = 0")
+    suspend fun setMeasurementDeleted(id: String): Int
 
     @Query("SELECT * FROM medications WHERE deleted = 0 ORDER BY name COLLATE NOCASE")
     fun observeMedications(): Flow<List<MedicationEntity>>
@@ -36,11 +39,14 @@ interface JournalDao {
     @Query("SELECT * FROM medication_entries WHERE deleted = 0 ORDER BY takenAt DESC")
     fun observeMedicationEntries(): Flow<List<MedicationEntryEntity>>
 
+    @Query("SELECT * FROM medication_entries WHERE id = :id AND deleted = 0 LIMIT 1")
+    suspend fun getMedicationEntry(id: String): MedicationEntryEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putMedicationEntry(item: MedicationEntryEntity)
 
-    @Query("UPDATE medication_entries SET deleted = 1, syncState = 'pending', revision = revision + 1 WHERE id = :id")
-    suspend fun markMedicationEntryDeleted(id: String)
+    @Query("UPDATE medication_entries SET deleted = 1, syncState = 'pending', revision = revision + 1 WHERE id = :id AND deleted = 0")
+    suspend fun setMedicationEntryDeleted(id: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueue(operation: PendingOperationEntity)
@@ -61,5 +67,19 @@ interface JournalDao {
     suspend fun saveMedicationEntry(item: MedicationEntryEntity, operation: PendingOperationEntity) {
         putMedicationEntry(item)
         enqueue(operation)
+    }
+
+    @Transaction
+    suspend fun deleteMeasurementAndQueue(id: String, operation: PendingOperationEntity): Boolean {
+        val changed = setMeasurementDeleted(id)
+        if (changed == 1) enqueue(operation)
+        return changed == 1
+    }
+
+    @Transaction
+    suspend fun deleteMedicationEntryAndQueue(id: String, operation: PendingOperationEntity): Boolean {
+        val changed = setMedicationEntryDeleted(id)
+        if (changed == 1) enqueue(operation)
+        return changed == 1
     }
 }
