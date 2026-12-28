@@ -1,12 +1,18 @@
 import asyncio
 import hashlib
+import sys
 from pathlib import Path
 
 import asyncpg
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 from app.config import get_settings
 
-MIGRATIONS = Path(__file__).resolve().parents[2] / "database" / "migrations"
+MIGRATIONS = REPOSITORY_ROOT / "database" / "migrations"
+
 
 async def migrate() -> None:
     connection = await asyncpg.connect(get_settings().database_url)
@@ -37,6 +43,7 @@ async def migrate() -> None:
                 print(f"Applied {path.name}")
     finally:
         await connection.close()
+
 
 if __name__ == "__main__":
     asyncio.run(migrate())
