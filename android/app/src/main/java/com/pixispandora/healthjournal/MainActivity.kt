@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.pixispandora.healthjournal.data.JournalRepository
 import com.pixispandora.healthjournal.data.auth.AccountBootstrapper
 import com.pixispandora.healthjournal.data.remote.HealthJournalApi
+import com.pixispandora.healthjournal.data.sync.SyncScheduler
 import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
 import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
 private fun HealthJournalApp() {
     val context = LocalContext.current
     val database = remember { HealthJournalDatabase.get(context) }
-    val repository = remember { JournalRepository(database.journalDao()) }
+    val repository = remember { JournalRepository(database.journalDao(), context) }
     var selected by remember { mutableIntStateOf(0) }
     var accountStatus by remember { mutableStateOf("Локальный режим") }
 
@@ -65,6 +66,7 @@ private fun HealthJournalApp() {
             accountStatus = runCatching {
                 val api = HealthJournalApi.create(BuildConfig.API_BASE_URL)
                 val session = AccountBootstrapper(context, api).ensureAnonymousAccount()
+                SyncScheduler.schedule(context)
                 "Облачный аккаунт: ${session.accountId.take(8)}"
             }.getOrElse { "Облако недоступно — записи сохраняются локально" }
         }
