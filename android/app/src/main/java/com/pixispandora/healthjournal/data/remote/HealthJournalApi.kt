@@ -32,6 +32,29 @@ data class RefreshRequest(
     @Json(name = "refresh_token") val refreshToken: String,
 )
 
+data class TelegramLoginData(
+    val id: Long,
+    @Json(name = "first_name") val firstName: String,
+    @Json(name = "last_name") val lastName: String? = null,
+    val username: String? = null,
+    @Json(name = "photo_url") val photoUrl: String? = null,
+    @Json(name = "auth_date") val authDate: Long,
+    val hash: String,
+)
+
+data class TelegramRecoveryRequest(
+    val id: Long,
+    @Json(name = "first_name") val firstName: String,
+    @Json(name = "last_name") val lastName: String? = null,
+    val username: String? = null,
+    @Json(name = "photo_url") val photoUrl: String? = null,
+    @Json(name = "auth_date") val authDate: Long,
+    val hash: String,
+    @Json(name = "installation_id") val installationId: String,
+    @Json(name = "installation_secret") val installationSecret: String,
+    @Json(name = "device_name") val deviceName: String?,
+)
+
 data class SyncMutation(
     @Json(name = "operation_id") val operationId: String,
     @Json(name = "entity_type") val entityType: String,
@@ -90,6 +113,17 @@ interface HealthJournalApi {
 
     @POST("auth/refresh")
     suspend fun refreshSession(@Body request: RefreshRequest): SessionResponse
+
+    @POST("identities/telegram/link")
+    suspend fun linkTelegramIdentity(
+        @Header("Authorization") authorization: String,
+        @Body request: TelegramLoginData,
+    ): Map<String, String>
+
+    @POST("identities/telegram/recover")
+    suspend fun recoverTelegramAccount(
+        @Body request: TelegramRecoveryRequest,
+    ): SessionResponse
 
     @POST("sync/push")
     suspend fun pushMutations(
