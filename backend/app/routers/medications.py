@@ -113,6 +113,8 @@ async def edit_medication_entry(entry_id: UUID, payload: MedicationEntryPatch,
     values = payload.model_dump(exclude_unset=True)
     if not values:
         raise HTTPException(422, "At least one field must be provided")
+    if "taken_at" in values and values["taken_at"] is None:
+        raise HTTPException(422, "Taken time cannot be null")
     async with db.transaction():
         row = await db.fetchrow(
             "SELECT revision FROM medication_entries WHERE id=$1 AND account_id=$2 "
