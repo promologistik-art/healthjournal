@@ -13,7 +13,7 @@
 - [x] Retrofit anonymous bootstrap, refresh-token rotation, Telegram identity linking and Telegram-based account recovery requests.
 - [x] WorkManager immediate and periodic network sync; queued work does not cancel an active sync.
 - [x] Local conflict persistence and a UI choice to keep the server or device version.
-- [x] Period filters (7/30/90 days/all), CSV export and native multi-page PDF export.
+- [x] Period filters (7/30/90 days/all), CSV, native multi-page PDF and XLSX export.
 - [x] HealthJournal launcher icon.
 
 ### Backend and database
@@ -43,7 +43,7 @@
 - [ ] Verify conflict resolution on-device for pressure, glucose and medication entries.
 - [ ] Phone recovery and Android UI/deep-link flow for Telegram linking/recovery. Backend endpoints and Android API/session methods are implemented, but no browser callback page or in-app flow is connected yet. The notification dispatcher still needs a dedicated HealthJournal bot token and linked identities.
 - [ ] Mentor UI remains outside the initial MVP.
-- [ ] Add XLSX export and refine report presentation; CSV and PDF export are implemented.
+- [ ] Refine report presentation and verify generated exports on physical Android devices; CSV, PDF and XLSX generation are implemented.
 - [ ] Configure release keystore/signing, finalize the RuStore listing and privacy policy placeholders, capture real screenshots; submit only after separate approval.
 
 The Android API URL is supplied at build time using
