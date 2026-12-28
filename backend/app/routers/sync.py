@@ -70,7 +70,7 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                 f"{account_id}:{mutation.operation_id}",
             )
             previous = await db.fetchrow(
-                "SELECT result_revision,entity_type,entity_id,payload,operation,base_revision "
+                "SELECT result_revision,entity_type,entity_id,payload,operation,base_revision,result_status,conflict_id "
                 "FROM sync_mutations WHERE account_id=$1 AND operation_id=$2",
                 account_id, mutation.operation_id,
             )
@@ -84,11 +84,21 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                         or previous["operation"] != mutation.operation
                         or previous["base_revision"] != mutation.base_revision):
                     raise HTTPException(409, "Idempotency key was reused for a different mutation")
-                results.append({
-                    "operation_id": str(mutation.operation_id),
-                    "status": "duplicate",
-                    "revision": previous["result_revision"],
-                })
+                if previous["result_status"] == "conflict" and previous["conflict_id"] is not None:
+                    server_data = await _snapshot(db, account_id, mutation.entity_type, mutation.entity_id)
+                    results.append({
+                        "operation_id": str(mutation.operation_id),
+                        "status": "conflict",
+                        "conflict_id": str(previous["conflict_id"]),
+                        "server_revision": previous["result_revision"],
+                        "server_data": server_data,
+                    })
+                else:
+                    results.append({
+                        "operation_id": str(mutation.operation_id),
+                        "status": previous["result_status"],
+                        "revision": previous["result_revision"],
+                    })
                 continue
 
             current = await _snapshot(db, account_id, mutation.entity_type, mutation.entity_id)
@@ -110,6 +120,14 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                             "payload": mutation.payload,
                         }, sort_keys=True),
                         json.dumps(current, default=str, sort_keys=True),
+                    )
+                    await db.execute(
+                        "INSERT INTO sync_mutations(account_id,operation_id,entity_type,entity_id,payload,"
+                        "result_revision,operation,base_revision,result_status,conflict_id) "
+                        "VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,'conflict',$9)",
+                        account_id, mutation.operation_id, mutation.entity_type, mutation.entity_id,
+                        json.dumps(mutation.payload, sort_keys=True), server_revision,
+                        mutation.operation, mutation.base_revision, conflict_id,
                     )
                     results.append({
                         "operation_id": str(mutation.operation_id),
