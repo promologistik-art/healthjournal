@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, feature/mvp-foundation]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: healthjournal
+          POSTGRES_USER: healthjournal
+          POSTGRES_PASSWORD: healthjournal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U healthjournal -d healthjournal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://healthjournal:healthjournal@localhost:5432/healthjournal
+      JWT_SECRET: ci-test-secret-change-me
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python scripts/migrate.py
+      - run: python -m compileall -q app scripts
+      - run: pytest -q
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - run: gradle -p android :app:assembleDebug
