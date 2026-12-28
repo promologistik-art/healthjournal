@@ -3,6 +3,8 @@ package com.pixispandora.healthjournal
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -284,13 +286,82 @@ private fun MedicationScreen(repository: JournalRepository) {
 
 @Composable
 private fun ReportsScreen(repository: JournalRepository) {
+    val context = LocalContext.current
     val pressure by repository.pressureMeasurements().collectAsState(initial = emptyList())
     val glucose by repository.glucoseMeasurements().collectAsState(initial = emptyList())
     val medicationEntries by repository.medicationEntries().collectAsState(initial = emptyList())
+    var periodDays by remember { mutableIntStateOf(30) }
+    val now = System.currentTimeMillis()
+    val cutoff = if (periodDays == 0) 0L else now - periodDays * 24L * 60L * 60L * 1000L
+    val filteredPressure = pressure.filter { it.measuredAt >= cutoff }
+    val filteredGlucose = glucose.filter { it.measuredAt >= cutoff }
+    val filteredMedication = medicationEntries.filter { it.takenAt >= cutoff }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        if (uri != null) {
+            val rows = mutableListOf(
+                "type,date,value,unit,pulse,comment"
+            )
+            filteredPressure.forEach {
+                rows += listOf(
+                    "pressure",
+                    java.text.DateFormat.getDateTimeInstance().format(it.measuredAt),
+                    "${it.systolic}/${it.diastolic}",
+                    "mmHg",
+                    it.pulse?.toString().orEmpty(),
+                    it.comment.orEmpty(),
+                ).joinToString(",") { field -> csvEscape(field) }
+            }
+            filteredGlucose.forEach {
+                rows += listOf(
+                    "glucose",
+                    java.text.DateFormat.getDateTimeInstance().format(it.measuredAt),
+                    it.glucoseValue?.toString().orEmpty(),
+                    it.glucoseUnit.orEmpty(),
+                    "",
+                    it.comment.orEmpty(),
+                ).joinToString(",") { field -> csvEscape(field) }
+            }
+            filteredMedication.forEach {
+                rows += listOf(
+                    "medication",
+                    java.text.DateFormat.getDateTimeInstance().format(it.takenAt),
+                    "${it.medicationNameSnapshot} ${it.dose ?: ""}",
+                    it.doseUnit.orEmpty(),
+                    "",
+                    it.comment.orEmpty(),
+                ).joinToString(",") { field -> csvEscape(field) }
+            }
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write("\uFEFF")
+                    it.write(rows.joinToString("\r\n"))
+                } ?: error("Не удалось открыть файл для записи")
+            }
+        }
+    }
+
     Page("Отчёты") {
-        Text("Давление: ${pressure.size} записей")
-        Text("Глюкоза: ${glucose.size} записей")
-        Text("Приём медикаментов: ${medicationEntries.size} записей")
-        Text("Сводки по периодам и экспорт будут добавлены следующим этапом.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(7, 30, 90, 0).forEach { days ->
+                Button(onClick = { periodDays = days }, enabled = periodDays != days) {
+                    Text(if (days == 0) "Всё" else "$days дн.")
+                }
+            }
+        }
+        Text("Давление: ${filteredPressure.size} записей")
+        Text("Глюкоза: ${filteredGlucose.size} записей")
+        Text("Приём медикаментов: ${filteredMedication.size} записей")
+        Button(onClick = {
+            val suffix = if (periodDays == 0) "all" else "${periodDays}d"
+            exportLauncher.launch("healthjournal-$suffix.csv")
+        }) {
+            Text("Экспортировать CSV")
+        }
     }
 }
+
+private fun csvEscape(value: String): String =
+    "\"" + value.replace("\"", "\"\"") + "\""
