@@ -1,0 +1,88 @@
+package com.pixispandora.healthjournal.data
+
+import com.pixispandora.healthjournal.data.local.JournalDao
+import com.pixispandora.healthjournal.data.local.MeasurementEntity
+import com.pixispandora.healthjournal.data.local.PendingOperationEntity
+import com.pixispandora.healthjournal.data.local.MedicationEntity
+import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
+import kotlinx.coroutines.flow.Flow
+import org.json.JSONObject
+import java.util.UUID
+
+class JournalRepository(private val dao: JournalDao) {
+    fun measurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements()
+    fun pressureMeasurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements("pressure")
+    fun glucoseMeasurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements("glucose")
+    fun medications(): Flow<List<MedicationEntity>> = dao.observeMedications()
+    fun medicationEntries(): Flow<List<MedicationEntryEntity>> = dao.observeMedicationEntries()
+
+    suspend fun savePressure(
+        id: String = UUID.randomUUID().toString(),
+        systolic: Int,
+        diastolic: Int,
+        pulse: Int?,
+        measuredAt: Long,
+        comment: String?,
+    ) {
+        require(systolic > diastolic)
+        val item = MeasurementEntity(
+            id = id, kind = "pressure", measuredAt = measuredAt, comment = comment,
+            systolic = systolic, diastolic = diastolic, pulse = pulse,
+        )
+        val payload = JSONObject().apply {
+            put("id", id); put("kind", "pressure"); put("measured_at", measuredAt)
+            put("systolic", systolic); put("diastolic", diastolic)
+            if (pulse != null) put("pulse", pulse)
+            if (comment != null) put("comment", comment)
+        }
+        dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
+    }
+
+    suspend fun saveGlucose(
+        id: String = UUID.randomUUID().toString(),
+        value: Double,
+        unit: String,
+        measuredAt: Long,
+        context: String?,
+        comment: String?,
+    ) {
+        require(value > 0 && unit in setOf("mmol_l", "mg_dl"))
+        val item = MeasurementEntity(
+            id = id, kind = "glucose", measuredAt = measuredAt, comment = comment,
+            glucoseValue = value, glucoseUnit = unit, glucoseContext = context,
+        )
+        val payload = JSONObject().apply {
+            put("id", id); put("kind", "glucose"); put("measured_at", measuredAt)
+            put("value", value); put("unit", unit)
+            if (context != null) put("measurement_context", context)
+            if (comment != null) put("comment", comment)
+        }
+        dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
+    }
+
+    suspend fun saveMedication(item: MedicationEntity) = dao.putMedication(item)
+
+    suspend fun saveMedicationEntry(item: MedicationEntryEntity) {
+        val payload = JSONObject().apply {
+            put("id", item.id); put("medication_id", item.medicationId)
+            put("taken_at", item.takenAt); if (item.dose != null) put("dose", item.dose)
+            if (item.doseUnit != null) put("dose_unit", item.doseUnit)
+            if (item.comment != null) put("comment", item.comment)
+        }
+        dao.saveMedicationEntry(item, operation("medication_entry", item.id, "upsert", payload, null))
+    }
+
+    suspend fun deleteMeasurement(id: String) = dao.markMeasurementDeleted(id)
+    suspend fun deleteMedicationEntry(id: String) = dao.markMedicationEntryDeleted(id)
+
+    private fun operation(type: String, id: String, action: String, payload: JSONObject,
+                          baseRevision: Long?) = PendingOperationEntity(
+        operationId = UUID.randomUUID().toString(),
+        entityType = type,
+        entityId = id,
+        operation = action,
+        payloadJson = payload.toString(),
+        baseRevision = baseRevision,
+        createdAt = System.currentTimeMillis(),
+    )
+}
