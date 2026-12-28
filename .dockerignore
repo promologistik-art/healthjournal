@@ -1,0 +1,12 @@
+.git
+.github
+android
+docs
+deploy
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/.pytest_cache
+**/.venv
+**/build
