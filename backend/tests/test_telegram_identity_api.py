@@ -109,7 +109,8 @@ def test_linked_telegram_identity_recovers_existing_account_on_new_installation(
     try:
         with TestClient(app) as client:
             owner_headers = _session(client)
-            owner = client.get("/v1/account/me", headers=owner_headers).json()["account_id"]
+            owner_profile = client.get("/v1/account/me", headers=owner_headers).json()
+            owner = owner_profile["account_id"]
             telegram_payload = _signed_payload(bot_token, 1122334455)
             linked = client.post(
                 "/v1/identities/telegram/link",
@@ -129,9 +130,7 @@ def test_linked_telegram_identity_recovers_existing_account_on_new_installation(
             )
             assert recovered.status_code == 200
             assert recovered.json()["account_id"] == owner
-            assert recovered.json()["device_id"] != client.post(
-                "/v1/account/me", headers=owner_headers
-            ).json()["device_id"]
+            assert recovered.json()["device_id"] != owner_profile["device_id"]
 
             recovered_headers = {
                 "Authorization": f"Bearer {recovered.json()['access_token']}"
