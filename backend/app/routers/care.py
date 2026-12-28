@@ -204,8 +204,8 @@ async def update_permissions(
                 relationship_id, permission,
             )
         await db.execute(
-            "UPDATE care_notifications n SET status='failed' "
-            "WHERE n.relationship_id=$1 AND n.status='pending' "
+            "UPDATE care_notifications n SET status='failed',locked_until=NULL "
+            "WHERE n.relationship_id=$1 AND n.status IN ('pending','processing') "
             "AND NOT EXISTS (SELECT 1 FROM care_permissions cp "
             "WHERE cp.relationship_id=n.relationship_id AND cp.permission IN ("
             "CASE n.notification_type WHEN 'new_pressure' THEN 'view_pressure' "
@@ -230,8 +230,8 @@ async def revoke_relationship(
     if result.endswith(" 0"):
         raise HTTPException(404, "Active care relationship not found")
     await db.execute(
-        "UPDATE care_notifications SET status='failed' "
-        "WHERE relationship_id=$1 AND status='pending'",
+        "UPDATE care_notifications SET status='failed',locked_until=NULL "
+        "WHERE relationship_id=$1 AND status IN ('pending','processing')",
         relationship_id,
     )
     return Response(status_code=204)
