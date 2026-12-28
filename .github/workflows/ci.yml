@@ -1,7 +1,8 @@
 name: CI
 
 on:
-  pull_request:
+  push:
+    branches: [feature/mvp-foundation]
   workflow_dispatch:
 
 concurrency:
