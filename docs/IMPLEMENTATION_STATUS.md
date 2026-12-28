@@ -39,10 +39,10 @@
 - [ ] Configure a dedicated API hostname, TLS and production secrets; deploy only after explicit approval.
 - [ ] Build an Android package with that API URL and test real sync on two devices.
 - [ ] Verify conflict resolution on-device for pressure, glucose and medication entries.
-- [ ] Phone recovery and Telegram identity linking/verification.
-- [ ] Care invitation, patient confirmation, permissions API and notification outbox worker. The data model is present; mentor UI is outside the initial MVP.
+- [ ] Phone recovery and verified Telegram identity linking. The notification dispatcher is implemented but cannot deliver until a dedicated HealthJournal bot token and verified Telegram identities are configured.
+- [ ] Mentor UI remains outside the initial MVP.
 - [ ] Expand reports and add XLSX/PDF export.
-- [ ] Configure release keystore/signing, final RuStore metadata and screenshots; submit only after separate approval.
+- [ ] Configure release keystore/signing, finalize the RuStore listing and privacy policy placeholders, capture real screenshots; submit only after separate approval.
 
 The Android API URL is supplied at build time using
 `-PHEALTHJOURNAL_API_BASE_URL=https://api.example.com/v1/`. An empty URL intentionally keeps
