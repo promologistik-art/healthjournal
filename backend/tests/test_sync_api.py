@@ -176,3 +176,45 @@ def test_sync_conflicts_can_be_resolved_and_idempotency_keys_are_bound_to_payloa
         )
         assert kept_server.status_code == 200
         assert kept_server.json()["data"]["systolic"] == 135
+
+
+def test_medication_sync_conflict_can_keep_device_version() -> None:
+    with TestClient(app) as client:
+        _, session = _anonymous_session(client)
+        headers = {"Authorization": f"Bearer {session['access_token']}"}
+        medication_id = str(uuid4())
+        original = {
+            "operation_id": str(uuid4()),
+            "entity_type": "medication",
+            "entity_id": medication_id,
+            "operation": "upsert",
+            "payload": {
+                "id": medication_id,
+                "name": "Vitamin D",
+                "form": "tablet",
+                "default_dose_unit": "mcg",
+                "notes": "server",
+            },
+        }
+        created = client.post("/v1/sync/push", json={"mutations": [original]}, headers=headers)
+        assert created.status_code == 200
+        assert created.json()["results"][0]["status"] == "accepted"
+
+        local_version = {
+            **original,
+            "operation_id": str(uuid4()),
+            "payload": {**original["payload"], "name": "Vitamin D3", "notes": "device"},
+        }
+        conflict = client.post(
+            "/v1/sync/push", json={"mutations": [local_version]}, headers=headers
+        ).json()["results"][0]
+        assert conflict["status"] == "conflict"
+
+        resolved = client.post(
+            f"/v1/sync/conflicts/{conflict['conflict_id']}/resolve",
+            json={"resolution": "keep_client"},
+            headers=headers,
+        )
+        assert resolved.status_code == 200
+        assert resolved.json()["data"]["name"] == "Vitamin D3"
+        assert resolved.json()["data"]["notes"] == "device"
