@@ -364,7 +364,12 @@ async def resolve_conflict(
                 original_server = conflict["server_payload"]
                 if isinstance(original_server, str):
                     original_server = json.loads(original_server)
-                if current.get("updated_at") != original_server.get("updated_at"):
+                original_updated_at = original_server.get("updated_at")
+                if isinstance(original_updated_at, str):
+                    original_updated_at = datetime.fromisoformat(
+                        original_updated_at.replace("Z", "+00:00")
+                    )
+                if current.get("updated_at") != original_updated_at:
                     raise HTTPException(409, "Medication changed again on the server; refresh the conflict before resolving")
 
             if operation == "delete":
