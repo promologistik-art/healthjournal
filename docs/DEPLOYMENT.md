@@ -23,6 +23,12 @@
 The API container applies unapplied SQL migrations at startup. Migration checksums are verified;
 an edited historical migration causes startup to fail rather than silently changing the schema.
 
+The optional Telegram notification worker is not started by default. After configuring a
+**dedicated HealthJournal Telegram bot token** and enabling verified Telegram identities, start it
+with `docker compose --profile notifications up -d notification-worker`. Do not reuse the token
+of the existing production Telegram bot. The worker sends generic notices only, without medical
+values.
+
 ## Operations
 
 - Logs: `docker compose logs -f api` and `docker compose logs -f postgres`.
