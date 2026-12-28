@@ -60,7 +60,15 @@ class JournalRepository(private val dao: JournalDao) {
         dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
     }
 
-    suspend fun saveMedication(item: MedicationEntity) = dao.putMedication(item)
+    suspend fun saveMedication(item: MedicationEntity) {
+        val payload = JSONObject().apply {
+            put("id", item.id); put("name", item.name)
+            if (item.form != null) put("form", item.form)
+            if (item.defaultDoseUnit != null) put("default_dose_unit", item.defaultDoseUnit)
+            if (item.notes != null) put("notes", item.notes)
+        }
+        dao.saveMedication(item, operation("medication", item.id, "upsert", payload, null))
+    }
 
     suspend fun saveMedicationEntry(item: MedicationEntryEntity) {
         val payload = JSONObject().apply {
