@@ -46,10 +46,10 @@ data class SyncPushRequest(val mutations: List<SyncMutation>)
 data class SyncMutationResult(
     @Json(name = "operation_id") val operationId: String,
     val status: String,
-    val revision: Long?,
-    @Json(name = "conflict_id") val conflictId: String?,
-    @Json(name = "server_revision") val serverRevision: Long?,
-    @Json(name = "server_data") val serverData: Map<String, Any?>?,
+    val revision: Long? = null,
+    @Json(name = "conflict_id") val conflictId: String? = null,
+    @Json(name = "server_revision") val serverRevision: Long? = null,
+    @Json(name = "server_data") val serverData: Map<String, Any?>? = null,
 )
 
 data class SyncConflictResolveRequest(val resolution: String)
