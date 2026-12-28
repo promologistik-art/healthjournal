@@ -1,26 +1,27 @@
 # Implementation status
 
-## Completed foundation on `feature/mvp-foundation`
-- [x] Isolated implementation branch; main remains unchanged.
-- [x] Android Gradle project and Compose shell with five approved sections.
-- [x] FastAPI liveness and PostgreSQL readiness endpoints.
-- [x] Async PostgreSQL pool and environment configuration.
-- [x] PostgreSQL schema draft for accounts, devices, identities, measurements, medication
-      catalog/intake, sync mutations/changes/cursors/conflicts, care invitations/permissions,
-      notifications, and audit events.
-- [x] Deferred database constraints requiring exactly one matching detail row per measurement.
-- [x] Checksum-verified migration runner and migration history.
-- [x] Anonymous account/device bootstrap endpoint.
-- [x] Short-lived signed access tokens and rotating hashed refresh tokens.
-- [x] Session revocation and authenticated current-account endpoint.
-- [x] Local PostgreSQL Docker Compose service and initial unit tests.
+## Implemented on `feature/mvp-foundation`
+- [x] Android Gradle project and five-section navigation.
+- [x] Room database, entities, DAO, local-first repository, and pending-operation queue.
+- [x] Local Android screens for pressure, glucose, medication intake, home, and basic counts.
+- [x] Pressure/glucose API create, list, revision-checked edit, and delete.
+- [x] Medication catalog create/list/archive and medication intake create/list/delete.
+- [x] Account/session authentication dependency shared by journal endpoints.
+- [x] PostgreSQL schema, checksum migrations, and local development Compose service.
+- [x] CI workflow for PostgreSQL-backed backend checks and Android debug assembly.
 
-## Remaining MVP work
-- [ ] Execute migrations and tests against PostgreSQL in CI.
-- [ ] Room entities, DAOs, repositories, and local-first forms.
-- [ ] Pressure, glucose, medication catalog and intake CRUD APIs.
-- [ ] Push/pull synchronization, idempotency, per-device cursors, and conflict resolution.
-- [ ] Android authentication bootstrap and secure token storage.
-- [ ] Reports, PDF/Excel export, settings, and RuStore packaging.
+## Not yet implemented
+- [ ] Execute CI and resolve any build/test failures.
+- [ ] Android account bootstrap and encrypted credential persistence.
+- [ ] API client and WorkManager sync worker to drain the Room pending-operation queue.
+- [ ] Server-side idempotent mutation processing and full pull/push conflict protocol.
+- [ ] Medication edit, full history filtering, date/time pickers, and polished validation.
+- [ ] Reports by date range and PDF/Excel export.
+- [ ] Phone/Telegram identity linking, care invitation UI, and RuStore release signing.
 
-No production server or database has been touched. No code has been merged into `main`.
+Deletes are hidden immediately from local journal lists and propagated as delete operations;
+the server retains synchronization tombstones to prevent an offline device from restoring them.
+No restore/trash interface is provided.
+
+No production server or Telegram bot database has been touched. No merge to `main` or deployment
+has been performed.
