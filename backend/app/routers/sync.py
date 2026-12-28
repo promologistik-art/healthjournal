@@ -372,7 +372,7 @@ async def resolve_conflict(
                     raise HTTPException(422, "Measurement kind cannot be changed")
                 revision = current_revision + 1
                 await db.execute(
-                    "UPDATE measurements SET measured_at=$3,comment=$4,revision=$5,updated_at=now() "
+                    "UPDATE measurements SET measured_at=$3,comment=$4,revision=$5,deleted_at=NULL,updated_at=now() "
                     "WHERE id=$1 AND account_id=$2",
                     entity_id, account_id, _timestamp(data["measured_at"]), data.get("comment"), revision,
                 )
