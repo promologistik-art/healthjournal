@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.db import database
-from app.routers import auth, health, measurements, medications
+from app.routers import auth, health, measurements, medications, sync
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -14,3 +14,4 @@ app.include_router(health.router, prefix="/v1")
 app.include_router(auth.router, prefix="/v1")
 app.include_router(measurements.router, prefix="/v1")
 app.include_router(medications.router, prefix="/v1")
+app.include_router(sync.router, prefix="/v1")
