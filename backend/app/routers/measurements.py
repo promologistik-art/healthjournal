@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.db import get_connection
 from app.dependencies import current_account
 from app.journal_schemas import GlucoseCreate, MeasurementPatch, PressureCreate
+from app.routers.care import enqueue_measurement_notification
 
 router = APIRouter(prefix="/measurements", tags=["measurements"])
 
@@ -37,6 +38,7 @@ async def add_pressure(payload: PressureCreate, identity=Depends(current_account
             payload.id, payload.systolic, payload.diastolic, payload.pulse,
         )
         await _record_change(db, account_id, payload.id, 1)
+        await enqueue_measurement_notification(db, account_id, payload.id, "pressure")
     return {"id": str(payload.id), "kind": "pressure", "revision": 1}
 
 
@@ -54,6 +56,7 @@ async def add_glucose(payload: GlucoseCreate, identity=Depends(current_account),
             payload.id, payload.value, payload.unit, payload.measurement_context,
         )
         await _record_change(db, account_id, payload.id, 1)
+        await enqueue_measurement_notification(db, account_id, payload.id, "glucose")
     return {"id": str(payload.id), "kind": "glucose", "revision": 1}
 
 
