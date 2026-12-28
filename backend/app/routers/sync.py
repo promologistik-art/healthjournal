@@ -70,8 +70,10 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                 f"{account_id}:{mutation.operation_id}",
             )
             previous = await db.fetchrow(
-                "SELECT result_revision,entity_type,entity_id,payload,operation,base_revision,result_status,conflict_id "
-                "FROM sync_mutations WHERE account_id=$1 AND operation_id=$2",
+                "SELECT sm.result_revision,sm.entity_type,sm.entity_id,sm.payload,sm.operation,sm.base_revision,"
+                "sm.result_status,sm.conflict_id,c.status AS conflict_status "
+                "FROM sync_mutations sm LEFT JOIN sync_conflicts c ON c.id=sm.conflict_id "
+                "WHERE sm.account_id=$1 AND sm.operation_id=$2",
                 account_id, mutation.operation_id,
             )
             if previous is not None:
@@ -84,7 +86,9 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                         or previous["operation"] != mutation.operation
                         or previous["base_revision"] != mutation.base_revision):
                     raise HTTPException(409, "Idempotency key was reused for a different mutation")
-                if previous["result_status"] == "conflict" and previous["conflict_id"] is not None:
+                if (previous["result_status"] == "conflict"
+                        and previous["conflict_id"] is not None
+                        and previous["conflict_status"] != "resolved"):
                     server_data = await _snapshot(db, account_id, mutation.entity_type, mutation.entity_id)
                     results.append({
                         "operation_id": str(mutation.operation_id),
