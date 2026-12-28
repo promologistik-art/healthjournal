@@ -6,10 +6,36 @@ plugins {
 }
 
 val healthJournalApiBaseUrl = (project.findProperty("HEALTHJOURNAL_API_BASE_URL") as String?) ?: ""
+val releaseStoreFile = System.getenv("HEALTHJOURNAL_KEYSTORE_FILE")
+val releaseStorePassword = System.getenv("HEALTHJOURNAL_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("HEALTHJOURNAL_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("HEALTHJOURNAL_KEY_PASSWORD")
+val releaseSigningConfigured = listOf(
+    releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword,
+).all { !it.isNullOrBlank() }
 
 android {
     namespace = "com.pixispandora.healthjournal"
     compileSdk = 35
+
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "com.pixispandora.healthjournal"
