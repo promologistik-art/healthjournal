@@ -6,7 +6,10 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 data class AnonymousAccountRequest(
     @Json(name = "installation_id") val installationId: String,
@@ -28,6 +31,42 @@ data class RefreshRequest(
     @Json(name = "refresh_token") val refreshToken: String,
 )
 
+data class SyncMutation(
+    @Json(name = "operation_id") val operationId: String,
+    @Json(name = "entity_type") val entityType: String,
+    @Json(name = "entity_id") val entityId: String,
+    val operation: String,
+    @Json(name = "base_revision") val baseRevision: Long?,
+    val payload: Map<String, Any?>,
+)
+
+data class SyncPushRequest(val mutations: List<SyncMutation>)
+
+data class SyncMutationResult(
+    @Json(name = "operation_id") val operationId: String,
+    val status: String,
+    val revision: Long?,
+)
+
+data class SyncPushResponse(val results: List<SyncMutationResult>)
+
+data class SyncChange(
+    val sequence: Long,
+    @Json(name = "entity_type") val entityType: String,
+    @Json(name = "entity_id") val entityId: String,
+    val revision: Long,
+    val operation: String,
+    val data: Map<String, Any?>?,
+)
+
+data class SyncPullResponse(
+    val changes: List<SyncChange>,
+    @Json(name = "next_sequence") val nextSequence: Long,
+    @Json(name = "has_more") val hasMore: Boolean,
+)
+
+data class SyncAckRequest(val sequence: Long)
+
 interface HealthJournalApi {
     @POST("accounts/anonymous")
     suspend fun createOrResumeAnonymousAccount(
@@ -36,6 +75,25 @@ interface HealthJournalApi {
 
     @POST("auth/refresh")
     suspend fun refreshSession(@Body request: RefreshRequest): SessionResponse
+
+    @POST("sync/push")
+    suspend fun pushMutations(
+        @Header("Authorization") authorization: String,
+        @Body request: SyncPushRequest,
+    ): SyncPushResponse
+
+    @GET("sync/pull")
+    suspend fun pullChanges(
+        @Header("Authorization") authorization: String,
+        @Query("after_sequence") afterSequence: Long,
+        @Query("limit") limit: Int = 200,
+    ): SyncPullResponse
+
+    @POST("sync/ack")
+    suspend fun acknowledgeChanges(
+        @Header("Authorization") authorization: String,
+        @Body request: SyncAckRequest,
+    ): Map<String, Long>
 
     companion object {
         fun create(baseUrl: String): HealthJournalApi {
