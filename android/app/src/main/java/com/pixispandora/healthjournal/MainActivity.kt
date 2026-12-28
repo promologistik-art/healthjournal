@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -160,7 +161,12 @@ private fun PressureScreen(repository: JournalRepository) {
         Text("История", style = MaterialTheme.typography.titleMedium)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(records, key = { it.id }) { item ->
-                Text("${item.systolic}/${item.diastolic} мм рт. ст. · пульс ${item.pulse ?: "—"}")
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("${item.systolic}/${item.diastolic} мм рт. ст. · пульс ${item.pulse ?: "—"}")
+                    TextButton(onClick = { scope.launch { repository.deleteMeasurement(item.id) } }) {
+                        Text("Удалить")
+                    }
+                }
             }
         }
     }
@@ -195,7 +201,12 @@ private fun GlucoseScreen(repository: JournalRepository) {
         Text("История", style = MaterialTheme.typography.titleMedium)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(records, key = { it.id }) { item ->
-                Text("${item.glucoseValue} ${if (item.glucoseUnit == "mmol_l") "ммоль/л" else "мг/дл"}")
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("${item.glucoseValue} ${if (item.glucoseUnit == "mmol_l") "ммоль/л" else "мг/дл"}")
+                    TextButton(onClick = { scope.launch { repository.deleteMeasurement(item.id) } }) {
+                        Text("Удалить")
+                    }
+                }
             }
         }
     }
@@ -239,8 +250,15 @@ private fun MedicationScreen(repository: JournalRepository) {
         Text("История приёма", style = MaterialTheme.typography.titleMedium)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(entries, key = { it.id }) { item ->
-                Text("${item.medicationNameSnapshot} · ${item.dose ?: "—"} ${item.doseUnit ?: ""}")
-                if (!item.comment.isNullOrBlank()) Text(item.comment)
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${item.medicationNameSnapshot} · ${item.dose ?: "—"} ${item.doseUnit ?: ""}")
+                        if (!item.comment.isNullOrBlank()) Text(item.comment)
+                    }
+                    TextButton(onClick = { scope.launch { repository.deleteMedicationEntry(item.id) } }) {
+                        Text("Удалить")
+                    }
+                }
             }
         }
     }
