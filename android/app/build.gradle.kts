@@ -21,7 +21,13 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    defaultConfig {
+        buildConfigField("String", "API_BASE_URL", "\"$healthJournalApiBaseUrl\"")
+    }
 }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
