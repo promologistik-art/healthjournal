@@ -106,10 +106,7 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                         duplicate_revision = latest.get("revision", 1) if latest else previous["result_revision"]
                     results.append({
                         "operation_id": str(mutation.operation_id),
-                        "status": (
-                            "duplicate" if previous["result_status"] == "conflict"
-                            else previous["result_status"]
-                        ),
+                        "status": "duplicate",
                         "revision": duplicate_revision,
                     })
                 continue
