@@ -70,3 +70,9 @@ class TelegramLoginPayload(BaseModel):
     photo_url: str | None = Field(default=None, max_length=2048)
     auth_date: int = Field(gt=0)
     hash: str = Field(min_length=64, max_length=64, pattern="^[0-9a-fA-F]{64}$")
+
+
+class TelegramRecoveryRequest(TelegramLoginPayload):
+    installation_id: UUID
+    installation_secret: str = Field(min_length=32, max_length=256)
+    device_name: str | None = Field(default=None, max_length=120)
