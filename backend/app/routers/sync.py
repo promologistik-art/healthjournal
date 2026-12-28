@@ -32,7 +32,7 @@ async def _snapshot(db: asyncpg.Connection, account_id: UUID, entity_type: str, 
         )
     elif entity_type == "medication":
         row = await db.fetchrow(
-            "SELECT id,name,form,default_dose_unit,notes,deleted_at "
+            "SELECT id,name,form,default_dose_unit,notes,deleted_at,updated_at "
             "FROM medications WHERE id=$1 AND account_id=$2", entity_id, account_id,
         )
     else:
@@ -319,7 +319,7 @@ async def resolve_conflict(
     account_id, device_id = identity
     async with db.transaction():
         conflict = await db.fetchrow(
-            "SELECT id,entity_type,entity_id,server_revision,client_payload,status "
+            "SELECT id,entity_type,entity_id,server_revision,client_payload,server_payload,status "
             "FROM sync_conflicts WHERE id=$1 AND account_id=$2 FOR UPDATE",
             conflict_id, account_id,
         )
@@ -349,6 +349,12 @@ async def resolve_conflict(
             current_revision = current.get("revision", 1)
             if entity_type != "medication" and current_revision != conflict["server_revision"]:
                 raise HTTPException(409, "Server record changed again; refresh the conflict before resolving")
+            if entity_type == "medication":
+                original_server = conflict["server_payload"]
+                if isinstance(original_server, str):
+                    original_server = json.loads(original_server)
+                if current.get("updated_at") != original_server.get("updated_at"):
+                    raise HTTPException(409, "Medication changed again on the server; refresh the conflict before resolving")
 
             if operation == "delete":
                 if entity_type == "measurement":
