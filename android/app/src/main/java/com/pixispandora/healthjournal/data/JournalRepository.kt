@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.util.UUID
 
-class JournalRepository(private val dao: JournalDao, private val context: Context) {
+class JournalRepository(private val dao: JournalDao, private val appContext: Context) {
     fun measurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements()
     fun pressureMeasurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements("pressure")
     fun glucoseMeasurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements("glucose")
@@ -38,7 +38,7 @@ class JournalRepository(private val dao: JournalDao, private val context: Contex
             if (comment != null) put("comment", comment)
         }
         dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
-        SyncScheduler.enqueue(context)
+        SyncScheduler.enqueue(appContext)
     }
 
     suspend fun saveGlucose(
@@ -61,7 +61,7 @@ class JournalRepository(private val dao: JournalDao, private val context: Contex
             if (comment != null) put("comment", comment)
         }
         dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
-        SyncScheduler.enqueue(context)
+        SyncScheduler.enqueue(appContext)
     }
 
     suspend fun saveMedication(item: MedicationEntity) {
@@ -72,7 +72,7 @@ class JournalRepository(private val dao: JournalDao, private val context: Contex
             if (item.notes != null) put("notes", item.notes)
         }
         dao.saveMedication(item, operation("medication", item.id, "upsert", payload, null))
-        SyncScheduler.enqueue(context)
+        SyncScheduler.enqueue(appContext)
     }
 
     suspend fun saveMedicationEntry(item: MedicationEntryEntity) {
@@ -83,7 +83,7 @@ class JournalRepository(private val dao: JournalDao, private val context: Contex
             if (item.comment != null) put("comment", item.comment)
         }
         dao.saveMedicationEntry(item, operation("medication_entry", item.id, "upsert", payload, null))
-        SyncScheduler.enqueue(context)
+        SyncScheduler.enqueue(appContext)
     }
 
     suspend fun deleteMeasurement(id: String) {
@@ -91,7 +91,7 @@ class JournalRepository(private val dao: JournalDao, private val context: Contex
         val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
         if (dao.deleteMeasurementAndQueue(
             id, operation("measurement", id, "delete", payload, item.revision)
-        )) SyncScheduler.enqueue(context)
+        )) SyncScheduler.enqueue(appContext)
     }
 
     suspend fun deleteMedicationEntry(id: String) {
@@ -99,7 +99,7 @@ class JournalRepository(private val dao: JournalDao, private val context: Contex
         val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
         if (dao.deleteMedicationEntryAndQueue(
             id, operation("medication_entry", id, "delete", payload, item.revision)
-        )) SyncScheduler.enqueue(context)
+        )) SyncScheduler.enqueue(appContext)
     }
 
     private fun operation(type: String, id: String, action: String, payload: JSONObject,
