@@ -10,7 +10,7 @@
 - [x] HTTPS is required for API URLs; cleartext is allowed only to the Android emulator host.
 - [x] Local mutation queue; create/delete and queue writes are transactional.
 - [x] Android Keystore-protected installation identity and encrypted session tokens.
-- [x] Retrofit anonymous bootstrap and refresh-token rotation.
+- [x] Retrofit anonymous bootstrap, refresh-token rotation, Telegram identity linking and Telegram-based account recovery requests.
 - [x] WorkManager immediate and periodic network sync; queued work does not cancel an active sync.
 - [x] Local conflict persistence and a UI choice to keep the server or device version.
 - [x] Period filters (7/30/90 days/all) and CSV export.
@@ -27,20 +27,22 @@
 - [x] Measurement-created mentor outbox events; pending notifications are hidden/cancelled when patient permissions are withdrawn.
 - [x] Optional Telegram notification dispatcher with row leases, retry/backoff, permission re-checks and generic messages that contain no measurement values. It requires a separate HealthJournal bot token and verified Telegram identities.
 - [x] Server-side Telegram Login Widget signature verification API with a five-minute freshness window, unique account binding and protection against unlinking the last recovery identity.
+- [x] Telegram recovery can attach a new installation to the existing account; installation proof is stored hashed and old device sessions can be revoked.
+- [x] Account-scoped device listing and revocation API for lost-device response.
 - [x] Docker image, isolated Docker Compose API/PostgreSQL stack and HTTPS reverse-proxy template.
 
 ### CI
 - [x] PostgreSQL migrations, Python compile checks and backend tests.
 - [x] Android debug APK and release AAB build steps.
 - [x] CI uploads APK and AAB artifacts; the release AAB is unsigned unless release signing credentials are configured.
-- [x] Latest CI run passed: 24 backend tests, PostgreSQL migrations, Docker image build, Compose validation, Android debug APK and release AAB.
+- [x] Latest CI run passed: 26 backend tests, PostgreSQL migrations, Docker image build, Compose validation, Android debug APK and release AAB.
 
 ## Remaining before a cloud-connected user test
 
 - [ ] Configure a dedicated API hostname, TLS and production secrets; deploy only after explicit approval.
 - [ ] Build an Android package with that API URL and test real sync on two devices.
 - [ ] Verify conflict resolution on-device for pressure, glucose and medication entries.
-- [ ] Phone recovery and Android UI/deep-link flow for Telegram linking. The server-side Telegram Login Widget verifier is implemented; the notification dispatcher still needs a dedicated HealthJournal bot token and linked identities.
+- [ ] Phone recovery and Android UI/deep-link flow for Telegram linking/recovery. Backend endpoints and Android API/session methods are implemented, but no browser callback page or in-app flow is connected yet. The notification dispatcher still needs a dedicated HealthJournal bot token and linked identities.
 - [ ] Mentor UI remains outside the initial MVP.
 - [ ] Expand reports and add XLSX/PDF export.
 - [ ] Configure release keystore/signing, finalize the RuStore listing and privacy policy placeholders, capture real screenshots; submit only after separate approval.
