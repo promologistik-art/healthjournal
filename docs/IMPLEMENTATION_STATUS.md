@@ -26,7 +26,8 @@
 - [x] Patient-confirmed mentor invitations, explicit permission grants/revocation, and mentor-only access to permitted pressure/glucose history.
 - [x] Measurement-created mentor outbox events; pending notifications are hidden/cancelled when patient permissions are withdrawn.
 - [x] Optional Telegram notification dispatcher with row leases, retry/backoff, permission re-checks and generic messages that contain no measurement values. It requires a separate HealthJournal bot token and verified Telegram identities.
-- [x] Server-side Telegram Login Widget signature verification API with a five-minute freshness window, unique account binding and protection against unlinking the last recovery identity.
+- [x] Telegram Login Widget signature verification and account recovery APIs with a five-minute freshness window, unique account binding, replacement-device bootstrap and protection against unlinking the last recovery identity.
+- [x] Account-scoped device listing and remote revocation of a lost device and its sessions.
 - [x] Telegram recovery can attach a new installation to the existing account; installation proof is stored hashed and old device sessions can be revoked.
 - [x] Account-scoped device listing and revocation API for lost-device response.
 - [x] Docker image, isolated Docker Compose API/PostgreSQL stack and HTTPS reverse-proxy template.
