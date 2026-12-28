@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.db import get_connection
 from app.dependencies import current_account
 from app.schemas import SyncAckRequest, SyncConflictResolveRequest, SyncPushRequest
+from app.routers.care import enqueue_measurement_notification
 
 router = APIRouter(prefix="/sync", tags=["sync"])
 
@@ -254,6 +255,10 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
             await _record_change(
                 db, account_id, mutation.entity_type, mutation.entity_id, revision, operation,
             )
+            if mutation.entity_type == "measurement" and operation == "upsert":
+                await enqueue_measurement_notification(
+                    db, account_id, mutation.entity_id, mutation.payload.get("kind"),
+                )
             await db.execute(
                 "INSERT INTO sync_mutations(account_id,operation_id,entity_type,entity_id,payload,"
                 "result_revision,operation,base_revision) "
