@@ -26,20 +26,21 @@
 - [x] Patient-confirmed mentor invitations, explicit permission grants/revocation, and mentor-only access to permitted pressure/glucose history.
 - [x] Measurement-created mentor outbox events; pending notifications are hidden/cancelled when patient permissions are withdrawn.
 - [x] Optional Telegram notification dispatcher with row leases, retry/backoff, permission re-checks and generic messages that contain no measurement values. It requires a separate HealthJournal bot token and verified Telegram identities.
+- [x] Server-side Telegram Login Widget signature verification API with a five-minute freshness window, unique account binding and protection against unlinking the last recovery identity.
 - [x] Docker image, isolated Docker Compose API/PostgreSQL stack and HTTPS reverse-proxy template.
 
 ### CI
 - [x] PostgreSQL migrations, Python compile checks and backend tests.
 - [x] Android debug APK and release AAB build steps.
 - [x] CI uploads APK and AAB artifacts; the release AAB is unsigned unless release signing credentials are configured.
-- [x] Latest CI run passed: 20 backend tests, PostgreSQL migrations, Docker image build, Compose validation, Android debug APK and release AAB.
+- [x] Latest CI run passed: 24 backend tests, PostgreSQL migrations, Docker image build, Compose validation, Android debug APK and release AAB.
 
 ## Remaining before a cloud-connected user test
 
 - [ ] Configure a dedicated API hostname, TLS and production secrets; deploy only after explicit approval.
 - [ ] Build an Android package with that API URL and test real sync on two devices.
 - [ ] Verify conflict resolution on-device for pressure, glucose and medication entries.
-- [ ] Phone recovery and verified Telegram identity linking. The notification dispatcher is implemented but cannot deliver until a dedicated HealthJournal bot token and verified Telegram identities are configured.
+- [ ] Phone recovery and Android UI/deep-link flow for Telegram linking. The server-side Telegram Login Widget verifier is implemented; the notification dispatcher still needs a dedicated HealthJournal bot token and linked identities.
 - [ ] Mentor UI remains outside the initial MVP.
 - [ ] Expand reports and add XLSX/PDF export.
 - [ ] Configure release keystore/signing, finalize the RuStore listing and privacy policy placeholders, capture real screenshots; submit only after separate approval.
