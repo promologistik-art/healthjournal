@@ -1,0 +1,249 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import UUID
+
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.db import get_connection
+from app.dependencies import current_account
+from app.schemas import SyncAckRequest, SyncPushRequest
+
+router = APIRouter(prefix="/sync", tags=["sync"])
+
+
+def _timestamp(value):
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+    if isinstance(value, str):
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    raise ValueError("Invalid timestamp")
+
+
+async def _snapshot(db: asyncpg.Connection, account_id: UUID, entity_type: str, entity_id: UUID):
+    if entity_type == "measurement":
+        row = await db.fetchrow(
+            "SELECT m.id,m.kind,m.measured_at,m.comment,m.revision,m.deleted_at,"
+            "p.systolic,p.diastolic,p.pulse,g.value,g.unit,g.measurement_context "
+            "FROM measurements m LEFT JOIN pressure_details p ON p.measurement_id=m.id "
+            "LEFT JOIN glucose_details g ON g.measurement_id=m.id "
+            "WHERE m.id=$1 AND m.account_id=$2", entity_id, account_id,
+        )
+    elif entity_type == "medication":
+        row = await db.fetchrow(
+            "SELECT id,name,form,default_dose_unit,notes,deleted_at "
+            "FROM medications WHERE id=$1 AND account_id=$2", entity_id, account_id,
+        )
+    else:
+        row = await db.fetchrow(
+            "SELECT id,medication_id,medication_name_snapshot,dose,dose_unit,taken_at,"
+            "comment,revision,deleted_at FROM medication_entries "
+            "WHERE id=$1 AND account_id=$2", entity_id, account_id,
+        )
+    return dict(row) if row else None
+
+
+async def _record_change(db: asyncpg.Connection, account_id: UUID, entity_type: str,
+                         entity_id: UUID, revision: int, operation: str):
+    sequence = await db.fetchval(
+        "UPDATE accounts SET sync_version=sync_version+1,updated_at=now() "
+        "WHERE id=$1 RETURNING sync_version", account_id,
+    )
+    await db.execute(
+        "INSERT INTO sync_changes(account_id,sequence,entity_type,entity_id,revision,operation) "
+        "VALUES($1,$2,$3,$4,$5,$6)",
+        account_id, sequence, entity_type, entity_id, revision, operation,
+    )
+    return sequence
+
+
+@router.post("/push")
+async def push_mutations(payload: SyncPushRequest, identity=Depends(current_account),
+                         db: asyncpg.Connection = Depends(get_connection)):
+    account_id, device_id = identity
+    results = []
+    for mutation in payload.mutations:
+        async with db.transaction():
+            await db.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                f"{account_id}:{mutation.operation_id}",
+            )
+            previous = await db.fetchrow(
+                "SELECT result_revision FROM sync_mutations WHERE account_id=$1 AND operation_id=$2",
+                account_id, mutation.operation_id,
+            )
+            if previous is not None:
+                results.append({
+                    "operation_id": str(mutation.operation_id),
+                    "status": "duplicate",
+                    "revision": previous["result_revision"],
+                })
+                continue
+
+            current = await _snapshot(db, account_id, mutation.entity_type, mutation.entity_id)
+            if mutation.operation == "delete":
+                if current is None or current.get("deleted_at") is not None:
+                    results.append({"operation_id": str(mutation.operation_id), "status": "not_found"})
+                    continue
+                if mutation.base_revision is None or current.get("revision", 1) != mutation.base_revision:
+                    server_revision = current.get("revision", 1)
+                    await db.execute(
+                        "INSERT INTO sync_conflicts(account_id,device_id,entity_type,entity_id,"
+                        "server_revision,client_revision,client_payload,server_payload) "
+                        "VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)",
+                        account_id, device_id, mutation.entity_type, mutation.entity_id,
+                        server_revision, mutation.base_revision or 0,
+                        __import__("json").dumps(mutation.payload),
+                        __import__("json").dumps(current, default=str),
+                    )
+                    results.append({
+                        "operation_id": str(mutation.operation_id),
+                        "status": "conflict",
+                        "server_revision": server_revision,
+                    })
+                    continue
+                revision = current.get("revision", 1) + 1
+                if mutation.entity_type == "measurement":
+                    await db.execute(
+                        "UPDATE measurements SET deleted_at=now(),revision=$3,updated_at=now() "
+                        "WHERE id=$1 AND account_id=$2", mutation.entity_id, account_id, revision,
+                    )
+                elif mutation.entity_type == "medication_entry":
+                    await db.execute(
+                        "UPDATE medication_entries SET deleted_at=now(),revision=$3,updated_at=now() "
+                        "WHERE id=$1 AND account_id=$2", mutation.entity_id, account_id, revision,
+                    )
+                else:
+                    await db.execute(
+                        "UPDATE medications SET deleted_at=now(),updated_at=now() "
+                        "WHERE id=$1 AND account_id=$2", mutation.entity_id, account_id,
+                    )
+                operation = "delete"
+            else:
+                data = mutation.payload
+                if current is not None:
+                    results.append({
+                        "operation_id": str(mutation.operation_id),
+                        "status": "conflict",
+                        "server_revision": current.get("revision", 1),
+                    })
+                    continue
+                if mutation.entity_type == "measurement":
+                    kind = data.get("kind")
+                    measured_at = _timestamp(data.get("measured_at"))
+                    await db.execute(
+                        "INSERT INTO measurements(id,account_id,kind,measured_at,comment) "
+                        "VALUES($1,$2,$3,$4,$5)",
+                        mutation.entity_id, account_id, kind, measured_at, data.get("comment"),
+                    )
+                    if kind == "pressure":
+                        await db.execute(
+                            "INSERT INTO pressure_details(measurement_id,systolic,diastolic,pulse) "
+                            "VALUES($1,$2,$3,$4)",
+                            mutation.entity_id, data["systolic"], data["diastolic"], data.get("pulse"),
+                        )
+                    elif kind == "glucose":
+                        await db.execute(
+                            "INSERT INTO glucose_details(measurement_id,value,unit,measurement_context) "
+                            "VALUES($1,$2,$3,$4)",
+                            mutation.entity_id, Decimal(str(data["value"])), data["unit"],
+                            data.get("measurement_context"),
+                        )
+                    else:
+                        raise HTTPException(422, "Unknown measurement kind")
+                elif mutation.entity_type == "medication":
+                    await db.execute(
+                        "INSERT INTO medications(id,account_id,name,form,default_dose_unit,notes) "
+                        "VALUES($1,$2,$3,$4,$5,$6)",
+                        mutation.entity_id, account_id, data["name"].strip(), data.get("form"),
+                        data.get("default_dose_unit"), data.get("notes"),
+                    )
+                else:
+                    medication = await db.fetchrow(
+                        "SELECT name,default_dose_unit FROM medications "
+                        "WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL",
+                        UUID(str(data["medication_id"])), account_id,
+                    )
+                    if medication is None:
+                        results.append({
+                            "operation_id": str(mutation.operation_id),
+                            "status": "dependency_missing",
+                        })
+                        continue
+                    await db.execute(
+                        "INSERT INTO medication_entries(id,account_id,medication_id,medication_name_snapshot,"
+                        "dose,dose_unit,taken_at,comment) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+                        mutation.entity_id, account_id, UUID(str(data["medication_id"])),
+                        medication["name"],
+                        Decimal(str(data["dose"])) if data.get("dose") is not None else None,
+                        data.get("dose_unit") or medication["default_dose_unit"],
+                        _timestamp(data["taken_at"]), data.get("comment"),
+                    )
+                revision = 1
+                operation = "upsert"
+
+            await _record_change(
+                db, account_id, mutation.entity_type, mutation.entity_id, revision, operation,
+            )
+            await db.execute(
+                "INSERT INTO sync_mutations(account_id,operation_id,entity_type,entity_id,payload,result_revision) "
+                "VALUES($1,$2,$3,$4,$5::jsonb,$6)",
+                account_id, mutation.operation_id, mutation.entity_type, mutation.entity_id,
+                __import__("json").dumps(mutation.payload), revision,
+            )
+            results.append({
+                "operation_id": str(mutation.operation_id),
+                "status": "accepted",
+                "revision": revision,
+            })
+    return {"results": results}
+
+
+@router.get("/pull")
+async def pull_changes(after_sequence: int = Query(default=0, ge=0),
+                       limit: int = Query(default=100, ge=1, le=500),
+                       identity=Depends(current_account),
+                       db: asyncpg.Connection = Depends(get_connection)):
+    account_id, _ = identity
+    rows = await db.fetch(
+        "SELECT sequence,entity_type,entity_id,revision,operation,changed_at "
+        "FROM sync_changes WHERE account_id=$1 AND sequence>$2 "
+        "ORDER BY sequence LIMIT $3", account_id, after_sequence, limit,
+    )
+    changes = []
+    for row in rows:
+        item = dict(row)
+        item["entity_id"] = str(item["entity_id"])
+        item["data"] = None
+        if item["operation"] == "upsert":
+            item["data"] = await _snapshot(
+                db, account_id, item["entity_type"], row["entity_id"],
+            )
+        changes.append(item)
+    next_sequence = rows[-1]["sequence"] if rows else after_sequence
+    has_more = len(rows) == limit
+    return {
+        "changes": changes,
+        "next_sequence": next_sequence,
+        "has_more": has_more,
+    }
+
+
+@router.post("/ack")
+async def acknowledge_changes(payload: SyncAckRequest, identity=Depends(current_account),
+                              db: asyncpg.Connection = Depends(get_connection)):
+    account_id, device_id = identity
+    async with db.transaction():
+        current_version = await db.fetchval(
+            "SELECT sync_version FROM accounts WHERE id=$1", account_id,
+        )
+        if payload.sequence > current_version:
+            raise HTTPException(422, "Cannot acknowledge a future sequence")
+        await db.execute(
+            "INSERT INTO sync_device_cursors(device_id,account_id,last_pulled_sequence,updated_at) "
+            "VALUES($1,$2,$3,now()) ON CONFLICT(device_id) DO UPDATE SET "
+            "last_pulled_sequence=GREATEST(sync_device_cursors.last_pulled_sequence,EXCLUDED.last_pulled_sequence),"
+            "updated_at=now() WHERE sync_device_cursors.account_id=EXCLUDED.account_id",
+            device_id, account_id, payload.sequence,
+        )
+    return {"acknowledged_sequence": payload.sequence}
