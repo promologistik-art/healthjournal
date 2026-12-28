@@ -60,3 +60,13 @@ class CarePermissionsUpdateRequest(BaseModel):
     permissions: list[Literal["view_pressure", "view_glucose", "view_history"]] = Field(
         default_factory=list, max_length=3
     )
+
+
+class TelegramLoginPayload(BaseModel):
+    id: int = Field(gt=0)
+    first_name: str = Field(min_length=1, max_length=128)
+    last_name: str | None = Field(default=None, max_length=128)
+    username: str | None = Field(default=None, max_length=64)
+    photo_url: str | None = Field(default=None, max_length=2048)
+    auth_date: int = Field(gt=0)
+    hash: str = Field(min_length=64, max_length=64, pattern="^[0-9a-fA-F]{64}$")
