@@ -1,5 +1,7 @@
 package com.pixispandora.healthjournal.data
 
+import android.content.Context
+import com.pixispandora.healthjournal.data.sync.SyncScheduler
 import com.pixispandora.healthjournal.data.local.JournalDao
 import com.pixispandora.healthjournal.data.local.MeasurementEntity
 import com.pixispandora.healthjournal.data.local.PendingOperationEntity
@@ -9,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.util.UUID
 
-class JournalRepository(private val dao: JournalDao) {
+class JournalRepository(private val dao: JournalDao, private val context: Context) {
     fun measurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements()
     fun pressureMeasurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements("pressure")
     fun glucoseMeasurements(): Flow<List<MeasurementEntity>> = dao.observeMeasurements("glucose")
@@ -36,6 +38,7 @@ class JournalRepository(private val dao: JournalDao) {
             if (comment != null) put("comment", comment)
         }
         dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
+        SyncScheduler.enqueue(context)
     }
 
     suspend fun saveGlucose(
@@ -68,6 +71,7 @@ class JournalRepository(private val dao: JournalDao) {
             if (item.notes != null) put("notes", item.notes)
         }
         dao.saveMedication(item, operation("medication", item.id, "upsert", payload, null))
+        SyncScheduler.enqueue(context)
     }
 
     suspend fun saveMedicationEntry(item: MedicationEntryEntity) {
@@ -78,22 +82,23 @@ class JournalRepository(private val dao: JournalDao) {
             if (item.comment != null) put("comment", item.comment)
         }
         dao.saveMedicationEntry(item, operation("medication_entry", item.id, "upsert", payload, null))
+        SyncScheduler.enqueue(context)
     }
 
     suspend fun deleteMeasurement(id: String) {
         val item = dao.getMeasurement(id) ?: return
         val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
-        dao.deleteMeasurementAndQueue(
+        if (dao.deleteMeasurementAndQueue(
             id, operation("measurement", id, "delete", payload, item.revision)
-        )
+        )) SyncScheduler.enqueue(context)
     }
 
     suspend fun deleteMedicationEntry(id: String) {
         val item = dao.getMedicationEntry(id) ?: return
         val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
-        dao.deleteMedicationEntryAndQueue(
+        if (dao.deleteMedicationEntryAndQueue(
             id, operation("medication_entry", id, "delete", payload, item.revision)
-        )
+        )) SyncScheduler.enqueue(context)
     }
 
     private fun operation(type: String, id: String, action: String, payload: JSONObject,
