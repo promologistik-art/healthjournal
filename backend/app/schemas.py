@@ -14,3 +14,24 @@ class RefreshRequest(BaseModel):
 
 class LogoutRequest(BaseModel):
     refresh_token: str = Field(min_length=32, max_length=512)
+
+
+from typing import Literal
+from pydantic import Field
+
+
+class SyncMutation(BaseModel):
+    operation_id: UUID
+    entity_type: Literal["measurement", "medication", "medication_entry"]
+    entity_id: UUID
+    operation: Literal["upsert", "delete"]
+    base_revision: int | None = Field(default=None, ge=1)
+    payload: dict = Field(default_factory=dict)
+
+
+class SyncPushRequest(BaseModel):
+    mutations: list[SyncMutation] = Field(min_length=1, max_length=100)
+
+
+class SyncAckRequest(BaseModel):
+    sequence: int = Field(ge=0)
