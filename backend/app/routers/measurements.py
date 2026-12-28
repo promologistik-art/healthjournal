@@ -85,6 +85,8 @@ async def edit_measurement(measurement_id: UUID, payload: MeasurementPatch,
     values = payload.model_dump(exclude_unset=True)
     if not values:
         raise HTTPException(422, "At least one field must be provided")
+    if "measured_at" in values and values["measured_at"] is None:
+        raise HTTPException(422, "Measured time cannot be null")
 
     async with db.transaction():
         row = await db.fetchrow(
