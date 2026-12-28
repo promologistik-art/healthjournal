@@ -6,6 +6,8 @@
 - [x] Kotlin/Jetpack Compose app with five approved sections: Home, Pressure, Glucose, Medications, Reports.
 - [x] Room local database and local-first pressure, glucose, medication catalog and intake records.
 - [x] Entry date/time pickers; glucose context uses the backend's validated enum values.
+- [x] Client-side validation matches database ranges; medication dose units are not preselected as insulin units.
+- [x] HTTPS is required for API URLs; cleartext is allowed only to the Android emulator host.
 - [x] Local mutation queue; create/delete and queue writes are transactional.
 - [x] Android Keystore-protected installation identity and encrypted session tokens.
 - [x] Retrofit anonymous bootstrap and refresh-token rotation.
@@ -27,6 +29,7 @@
 - [x] PostgreSQL migrations, Python compile checks and backend tests.
 - [x] Android debug APK and release AAB build steps.
 - [x] CI uploads APK and AAB artifacts; the release AAB is unsigned unless release signing credentials are configured.
+- [x] Latest CI run passed: 14 backend tests, PostgreSQL migrations, Docker image build, Compose validation, Android debug APK and release AAB.
 
 ## Remaining before a cloud-connected user test
 
