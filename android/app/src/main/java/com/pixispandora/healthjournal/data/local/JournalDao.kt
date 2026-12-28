@@ -51,6 +51,15 @@ interface JournalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueue(operation: PendingOperationEntity)
 
+    @Query("SELECT * FROM sync_conflicts ORDER BY createdAt DESC")
+    fun observeSyncConflicts(): Flow<List<SyncConflictEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveSyncConflict(conflict: SyncConflictEntity)
+
+    @Query("DELETE FROM sync_conflicts WHERE conflictId = :conflictId")
+    suspend fun removeSyncConflict(conflictId: String)
+
     @Query("SELECT * FROM pending_operations ORDER BY createdAt, CASE entityType WHEN 'medication' THEN 0 ELSE 1 END")
     suspend fun pendingOperations(): List<PendingOperationEntity>
 
