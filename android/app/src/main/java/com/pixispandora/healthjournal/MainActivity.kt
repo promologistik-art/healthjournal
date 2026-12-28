@@ -145,7 +145,7 @@ private fun HomeScreen(repository: JournalRepository, accountStatus: String) {
                             if (item.kind == "pressure") "${item.systolic ?: "—"}/${item.diastolic ?: "—"} мм рт. ст."
                             else "${item.glucoseValue ?: "—"} ${item.glucoseUnit ?: ""}"
                         )
-                        Text(java.text.DateFormat.getDateTimeInstance().format(item.measuredAt))
+                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.measuredAt)))
                     }
                 }
             }
@@ -307,7 +307,7 @@ private fun ReportsScreen(repository: JournalRepository) {
             filteredPressure.forEach {
                 rows += listOf(
                     "pressure",
-                    java.text.DateFormat.getDateTimeInstance().format(it.measuredAt),
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.measuredAt)),
                     "${it.systolic}/${it.diastolic}",
                     "mmHg",
                     it.pulse?.toString().orEmpty(),
@@ -317,7 +317,7 @@ private fun ReportsScreen(repository: JournalRepository) {
             filteredGlucose.forEach {
                 rows += listOf(
                     "glucose",
-                    java.text.DateFormat.getDateTimeInstance().format(it.measuredAt),
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.measuredAt)),
                     it.glucoseValue?.toString().orEmpty(),
                     it.glucoseUnit.orEmpty(),
                     "",
@@ -327,7 +327,7 @@ private fun ReportsScreen(repository: JournalRepository) {
             filteredMedication.forEach {
                 rows += listOf(
                     "medication",
-                    java.text.DateFormat.getDateTimeInstance().format(it.takenAt),
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.takenAt)),
                     "${it.medicationNameSnapshot} ${it.dose ?: ""}",
                     it.doseUnit.orEmpty(),
                     "",
