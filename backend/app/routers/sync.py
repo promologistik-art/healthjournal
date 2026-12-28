@@ -98,13 +98,19 @@ async def push_mutations(payload: SyncPushRequest, identity=Depends(current_acco
                         "server_data": server_data,
                     })
                 else:
+                    duplicate_revision = previous["result_revision"]
+                    if previous["result_status"] == "conflict":
+                        latest = await _snapshot(
+                            db, account_id, mutation.entity_type, mutation.entity_id,
+                        )
+                        duplicate_revision = latest.get("revision", 1) if latest else previous["result_revision"]
                     results.append({
                         "operation_id": str(mutation.operation_id),
                         "status": (
                             "duplicate" if previous["result_status"] == "conflict"
                             else previous["result_status"]
                         ),
-                        "revision": previous["result_revision"],
+                        "revision": duplicate_revision,
                     })
                 continue
 
