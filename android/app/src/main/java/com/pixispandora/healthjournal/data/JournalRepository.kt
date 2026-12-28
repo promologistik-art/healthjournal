@@ -80,8 +80,21 @@ class JournalRepository(private val dao: JournalDao) {
         dao.saveMedicationEntry(item, operation("medication_entry", item.id, "upsert", payload, null))
     }
 
-    suspend fun deleteMeasurement(id: String) = dao.markMeasurementDeleted(id)
-    suspend fun deleteMedicationEntry(id: String) = dao.markMedicationEntryDeleted(id)
+    suspend fun deleteMeasurement(id: String) {
+        val item = dao.getMeasurement(id) ?: return
+        val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
+        dao.deleteMeasurementAndQueue(
+            id, operation("measurement", id, "delete", payload, item.revision)
+        )
+    }
+
+    suspend fun deleteMedicationEntry(id: String) {
+        val item = dao.getMedicationEntry(id) ?: return
+        val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
+        dao.deleteMedicationEntryAndQueue(
+            id, operation("medication_entry", id, "delete", payload, item.revision)
+        )
+    }
 
     private fun operation(type: String, id: String, action: String, payload: JSONObject,
                           baseRevision: Long?) = PendingOperationEntity(
