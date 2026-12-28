@@ -47,6 +47,7 @@ import com.pixispandora.healthjournal.data.sync.SyncScheduler
 import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
 import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
+import com.pixispandora.healthjournal.data.reports.XlsxReportWriter
 import kotlinx.coroutines.launch
 import java.util.UUID
 import org.json.JSONObject
@@ -417,6 +418,39 @@ private fun ReportsScreen(repository: JournalRepository) {
     val filteredGlucose = glucose.filter { it.measuredAt >= cutoff }
     val filteredMedication = medicationEntries.filter { it.takenAt >= cutoff }
     val dateFormatter = remember { java.text.DateFormat.getDateTimeInstance() }
+    val spreadsheetRows = buildList {
+        add(listOf("Тип", "Дата", "Значение", "Единица", "Пульс", "Комментарий"))
+        filteredPressure.forEach {
+            add(listOf(
+                "Давление",
+                dateFormatter.format(java.util.Date(it.measuredAt)),
+                "${it.systolic}/${it.diastolic}",
+                "мм рт. ст.",
+                it.pulse?.toString().orEmpty(),
+                it.comment.orEmpty(),
+            ))
+        }
+        filteredGlucose.forEach {
+            add(listOf(
+                "Глюкоза",
+                dateFormatter.format(java.util.Date(it.measuredAt)),
+                it.glucoseValue?.toString().orEmpty(),
+                it.glucoseUnit.orEmpty(),
+                "",
+                it.comment.orEmpty(),
+            ))
+        }
+        filteredMedication.forEach {
+            add(listOf(
+                "Медикамент",
+                dateFormatter.format(java.util.Date(it.takenAt)),
+                "${it.medicationNameSnapshot} ${it.dose ?: ""}",
+                it.doseUnit.orEmpty(),
+                "",
+                it.comment.orEmpty(),
+            ))
+        }
+    }
     val reportLines = buildList {
         add("HealthJournal — отчёт")
         add("Период: " + if (periodDays == 0) "вся история" else "последние $periodDays дней")
@@ -441,41 +475,13 @@ private fun ReportsScreen(repository: JournalRepository) {
         contract = ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri ->
         if (uri != null) {
-            val rows = mutableListOf("type,date,value,unit,pulse,comment")
-            filteredPressure.forEach {
-                rows += listOf(
-                    "pressure",
-                    dateFormatter.format(java.util.Date(it.measuredAt)),
-                    "${it.systolic}/${it.diastolic}",
-                    "mmHg",
-                    it.pulse?.toString().orEmpty(),
-                    it.comment.orEmpty(),
-                ).joinToString(",") { field -> csvEscape(field) }
-            }
-            filteredGlucose.forEach {
-                rows += listOf(
-                    "glucose",
-                    dateFormatter.format(java.util.Date(it.measuredAt)),
-                    it.glucoseValue?.toString().orEmpty(),
-                    it.glucoseUnit.orEmpty(),
-                    "",
-                    it.comment.orEmpty(),
-                ).joinToString(",") { field -> csvEscape(field) }
-            }
-            filteredMedication.forEach {
-                rows += listOf(
-                    "medication",
-                    dateFormatter.format(java.util.Date(it.takenAt)),
-                    "${it.medicationNameSnapshot} ${it.dose ?: ""}",
-                    it.doseUnit.orEmpty(),
-                    "",
-                    it.comment.orEmpty(),
-                ).joinToString(",") { field -> csvEscape(field) }
+            val csv = spreadsheetRows.joinToString("\r\n") { row ->
+                row.joinToString(",") { field -> csvEscape(field) }
             }
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                     it.write("\uFEFF")
-                    it.write(rows.joinToString("\r\n"))
+                    it.write(csv)
                 } ?: error("Не удалось открыть файл для записи")
             }.onSuccess {
                 exportMessage = "CSV сохранён"
@@ -492,6 +498,18 @@ private fun ReportsScreen(repository: JournalRepository) {
             runCatching { writeReportPdf(context, uri, reportLines) }
                 .onSuccess { exportMessage = "PDF сохранён" }
                 .onFailure { exportMessage = it.message ?: "Не удалось создать PDF" }
+        }
+    }
+
+    val xlsxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+    ) { uri ->
+        if (uri != null) {
+            runCatching { XlsxReportWriter.write(context, uri, spreadsheetRows) }
+                .onSuccess { exportMessage = "Excel-файл сохранён" }
+                .onFailure { exportMessage = it.message ?: "Не удалось создать Excel-файл" }
         }
     }
 
@@ -517,6 +535,12 @@ private fun ReportsScreen(repository: JournalRepository) {
             pdfLauncher.launch("healthjournal-$suffix.pdf")
         }) {
             Text("Экспортировать PDF")
+        }
+        Button(onClick = {
+            val suffix = if (periodDays == 0) "all" else "${periodDays}d"
+            xlsxLauncher.launch("healthjournal-$suffix.xlsx")
+        }) {
+            Text("Экспортировать Excel")
         }
         exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
