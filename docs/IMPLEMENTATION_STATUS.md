@@ -1,22 +1,26 @@
 # Implementation status
 
-## Foundation on `feature/mvp-foundation`
-- [x] Initialize repository and isolated implementation branch.
-- [x] Android Gradle project and Compose shell with the five approved sections.
+## Completed foundation on `feature/mvp-foundation`
+- [x] Isolated implementation branch; main remains unchanged.
+- [x] Android Gradle project and Compose shell with five approved sections.
 - [x] FastAPI liveness and PostgreSQL readiness endpoints.
-- [x] Async PostgreSQL connection pool and environment configuration.
-- [x] Initial PostgreSQL schema draft: accounts, devices, linked identities, measurements,
-      medication catalog and intake, sync mutations/changes/cursors/conflicts, care invitations,
-      relationships, permissions, notifications, and audit events.
-- [x] Checksum-verified SQL migration runner.
-- [x] Local PostgreSQL Docker Compose service.
-- [x] Basic API liveness test.
-- [ ] Anonymous account and device registration, sessions and identity linking.
-- [ ] Room entities, DAOs and offline repositories.
-- [ ] Measurement and medication endpoints.
-- [ ] Sync push/pull and conflict resolution.
-- [ ] Reports, exports, and full integration tests.
+- [x] Async PostgreSQL pool and environment configuration.
+- [x] PostgreSQL schema draft for accounts, devices, identities, measurements, medication
+      catalog/intake, sync mutations/changes/cursors/conflicts, care invitations/permissions,
+      notifications, and audit events.
+- [x] Deferred database constraints requiring exactly one matching detail row per measurement.
+- [x] Checksum-verified migration runner and migration history.
+- [x] Anonymous account/device bootstrap endpoint.
+- [x] Short-lived signed access tokens and rotating hashed refresh tokens.
+- [x] Session revocation and authenticated current-account endpoint.
+- [x] Local PostgreSQL Docker Compose service and initial unit tests.
 
-This is the initial technical foundation, not a finished MVP. CI/build execution has not yet
-been run in this environment. No production service or database has been touched. Nothing has
-been merged into `main`.
+## Remaining MVP work
+- [ ] Execute migrations and tests against PostgreSQL in CI.
+- [ ] Room entities, DAOs, repositories, and local-first forms.
+- [ ] Pressure, glucose, medication catalog and intake CRUD APIs.
+- [ ] Push/pull synchronization, idempotency, per-device cursors, and conflict resolution.
+- [ ] Android authentication bootstrap and secure token storage.
+- [ ] Reports, PDF/Excel export, settings, and RuStore packaging.
+
+No production server or database has been touched. No code has been merged into `main`.
