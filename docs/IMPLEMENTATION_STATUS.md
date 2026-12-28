@@ -1,27 +1,35 @@
 # Implementation status
 
 ## Implemented on `feature/mvp-foundation`
-- [x] Android Gradle project and five-section navigation.
-- [x] Room database, entities, DAO, local-first repository, and pending-operation queue.
-- [x] Local Android screens for pressure, glucose, medication intake, home, and basic counts.
-- [x] Pressure/glucose API create, list, revision-checked edit, and delete.
-- [x] Medication catalog create/list/archive and medication intake create/list/delete.
-- [x] Account/session authentication dependency shared by journal endpoints.
-- [x] PostgreSQL schema, checksum migrations, and local development Compose service.
-- [x] CI workflow for PostgreSQL-backed backend checks and Android debug assembly.
 
-## Not yet implemented
-- [ ] Execute CI and resolve any build/test failures.
-- [ ] Android account bootstrap and encrypted credential persistence.
-- [ ] API client and WorkManager sync worker to drain the Room pending-operation queue.
-- [ ] Server-side idempotent mutation processing and full pull/push conflict protocol.
-- [ ] Medication edit, full history filtering, date/time pickers, and polished validation.
-- [ ] Reports by date range and PDF/Excel export.
-- [ ] Phone/Telegram identity linking, care invitation UI, and RuStore release signing.
+- [x] Android Kotlin/Compose project with the five approved journal sections.
+- [x] Room local database, pressure/glucose/medication entities, history screens and local-first writes.
+- [x] Local mutation queue; create and delete operations are persisted atomically with journal changes.
+- [x] Android Keystore-backed installation identity and encrypted session-token storage.
+- [x] Anonymous account bootstrap is repeatable only with the installation secret; the server stores only its SHA-256 hash.
+- [x] Retrofit authentication client, configurable API base URL, refresh-token rotation.
+- [x] WorkManager network-constrained immediate and periodic sync worker.
+- [x] Backend anonymous authentication, session validation, refresh and logout.
+- [x] Backend pressure/glucose CRUD with account scoping, revision checks and transactionally recorded change sequence.
+- [x] Backend medication catalog and intake CRUD, revision-checked intake editing and sync events.
+- [x] Backend sync push/pull/ack endpoints, operation idempotency key, per-account sequence and tombstones.
+- [x] PostgreSQL schema and checksum-verified migrations, including installation credentials.
+- [x] CI runs PostgreSQL migrations, Python compile checks/tests and Android debug assembly.
 
-Deletes are hidden immediately from local journal lists and propagated as delete operations;
-the server retains synchronization tombstones to prevent an offline device from restoring them.
-No restore/trash interface is provided.
+## Remaining before a user-testable cloud-connected MVP
 
-No production server or Telegram bot database has been touched. No merge to `main` or deployment
-has been performed.
+- [ ] Configure and deploy a dedicated HealthJournal API/PostgreSQL environment; no server hostname or deployment approval has been supplied, so no production server has been touched.
+- [ ] Build and verify the Android APK against that configured API endpoint.
+- [ ] Persist and present synchronization conflicts, with explicit keep-server/keep-local resolution.
+- [ ] Apply remote medication catalog and intake changes safely when the local device has pending edits.
+- [ ] Add date/time selection and period filters to journal screens.
+- [ ] Complete reports and CSV/XLSX/PDF export.
+- [ ] Add phone recovery and Telegram identity linking adapters and verification flows.
+- [ ] Complete care invitations, patient confirmation, permissions and notification outbox worker. The data model is present; mentor UI remains outside the initial MVP.
+- [ ] Prepare RuStore listing assets and release bundle; production signing requires the release keystore and credentials.
+
+The API base URL is supplied at Android build time through
+`-PHEALTHJOURNAL_API_BASE_URL=https://your-api-host/v1/`. When it is empty, the app intentionally stays in local-only mode.
+
+The Telegram bot repository `promologistik-art/pressure` and its production database remain unchanged.
+No merge to `main`, production deployment or RuStore publication has been performed.
