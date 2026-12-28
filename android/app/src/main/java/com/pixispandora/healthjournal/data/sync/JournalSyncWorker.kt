@@ -9,6 +9,7 @@ import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
 import com.pixispandora.healthjournal.data.local.MeasurementEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
+import com.pixispandora.healthjournal.data.local.SyncConflictEntity
 import com.pixispandora.healthjournal.data.remote.HealthJournalApi
 import com.pixispandora.healthjournal.data.remote.SyncAckRequest
 import com.pixispandora.healthjournal.data.remote.SyncMutation
@@ -62,6 +63,29 @@ class JournalSyncWorker(
                                 operation.entityId, result.revision ?: ((operation.baseRevision ?: 0) + 1),
                             )
                         }
+                    }
+                    "conflict" -> {
+                        val conflictId = result.conflictId ?: return false
+                        val serverRevision = result.serverRevision ?: 1L
+                        val serverData = result.serverData ?: return false
+                        dao.saveSyncConflict(
+                            SyncConflictEntity(
+                                conflictId = conflictId,
+                                entityType = operation.entityType,
+                                entityId = operation.entityId,
+                                serverRevision = serverRevision,
+                                clientPayloadJson = operation.payloadJson,
+                                serverPayloadJson = JSONObject().apply {
+                                    serverData.forEach { (key, value) -> put(key, value) }
+                                }.toString(),
+                                createdAt = System.currentTimeMillis(),
+                            )
+                        )
+                        dao.removeOperation(operation.operationId)
+                        applyChange(
+                            dao, operation.entityType, operation.entityId,
+                            serverRevision, "upsert", serverData,
+                        )
                     }
                     else -> return false
                 }
