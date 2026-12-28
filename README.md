@@ -31,6 +31,12 @@ The Compose stack binds PostgreSQL and the API to loopback only. For remote mobi
 configure a dedicated hostname and TLS reverse proxy using
 `deploy/nginx-healthjournal.conf`. Do not expose PostgreSQL publicly.
 
+The optional mentor notification dispatcher runs only with the `notifications` profile:
+set `HEALTHJOURNAL_TELEGRAM_BOT_TOKEN` to a **dedicated HealthJournal bot** token, then run
+`docker compose --profile notifications up -d notification-worker`. Never reuse the production
+bot token. Telegram identities must be verified and linked to accounts before notifications can
+be delivered; the linking flow is not yet enabled.
+
 ## Android builds
 
 Debug APK:
