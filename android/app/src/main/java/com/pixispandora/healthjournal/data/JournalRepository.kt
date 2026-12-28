@@ -61,6 +61,7 @@ class JournalRepository(private val dao: JournalDao, private val context: Contex
             if (comment != null) put("comment", comment)
         }
         dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
+        SyncScheduler.enqueue(context)
     }
 
     suspend fun saveMedication(item: MedicationEntity) {
