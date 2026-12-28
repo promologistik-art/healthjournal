@@ -5,31 +5,40 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.pixispandora.healthjournal.data.JournalRepository
+import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
+import com.pixispandora.healthjournal.data.local.MedicationEntity
+import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
+import kotlinx.coroutines.launch
+import java.util.UUID
 
-private data class Section(val title: String)
-
-private val sections = listOf(
-    Section("Главная"),
-    Section("Давление"),
-    Section("Глюкоза"),
-    Section("Медикаменты"),
-    Section("Отчёты"),
-)
+private val sections = listOf("Главная", "Давление", "Глюкоза", "Медикаменты", "Отчёты")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,17 +49,21 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HealthJournalApp() {
+    val context = LocalContext.current
+    val database = remember { HealthJournalDatabase.get(context) }
+    val repository = remember { JournalRepository(database.journalDao()) }
     var selected by remember { mutableIntStateOf(0) }
+
     MaterialTheme {
         Scaffold(
             bottomBar = {
                 NavigationBar {
-                    sections.forEachIndexed { index, section ->
+                    sections.forEachIndexed { index, title ->
                         NavigationBarItem(
                             selected = selected == index,
                             onClick = { selected = index },
                             icon = {},
-                            label = { Text(section.title) },
+                            label = { Text(title) },
                         )
                     }
                 }
@@ -60,18 +73,188 @@ private fun HealthJournalApp() {
                 modifier = Modifier.fillMaxSize().padding(padding),
                 color = MaterialTheme.colorScheme.background,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text("HealthJournal", style = MaterialTheme.typography.headlineSmall)
-                    Text(sections[selected].title, style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "Раздел подготовлен. Функции журнала подключаются следующими этапами.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                when (selected) {
+                    0 -> HomeScreen(repository)
+                    1 -> PressureScreen(repository)
+                    2 -> GlucoseScreen(repository)
+                    3 -> MedicationScreen(repository)
+                    else -> ReportsScreen(repository)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Page(title: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        content()
+    }
+}
+
+@Composable
+private fun Field(value: String, label: String, onValue: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValue,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+    )
+}
+
+@Composable
+private fun HomeScreen(repository: JournalRepository) {
+    val measurements by repository.measurements().collectAsState(initial = emptyList())
+    val entries by repository.medicationEntries().collectAsState(initial = emptyList())
+    Page("Журнал здоровья") {
+        Text("Измерений: ${measurements.size}")
+        Text("Записей о приёме медикаментов: ${entries.size}")
+        Text("Последние записи", style = MaterialTheme.typography.titleMedium)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(measurements.take(8), key = { it.id }) { item ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(if (item.kind == "pressure") "Давление" else "Глюкоза")
+                        Text(
+                            if (item.kind == "pressure") "${item.systolic ?: "—"}/${item.diastolic ?: "—"} мм рт. ст."
+                            else "${item.glucoseValue ?: "—"} ${item.glucoseUnit ?: ""}"
+                        )
+                        Text(java.text.DateFormat.getDateTimeInstance().format(item.measuredAt))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PressureScreen(repository: JournalRepository) {
+    val records by repository.pressureMeasurements().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var systolic by remember { mutableStateOf("") }
+    var diastolic by remember { mutableStateOf("") }
+    var pulse by remember { mutableStateOf("") }
+    var comment by remember { mutableStateOf("") }
+    Page("Давление") {
+        Field(systolic, "Верхнее давление", { systolic = it })
+        Field(diastolic, "Нижнее давление", { diastolic = it })
+        Field(pulse, "Пульс (необязательно)", { pulse = it })
+        OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            val top = systolic.toIntOrNull()
+            val bottom = diastolic.toIntOrNull()
+            val heartRate = pulse.toIntOrNull()
+            if (top != null && bottom != null && top > bottom && (pulse.isBlank() || heartRate != null)) {
+                scope.launch {
+                    repository.savePressure(systolic = top, diastolic = bottom, pulse = heartRate,
+                        measuredAt = System.currentTimeMillis(), comment = comment.ifBlank { null })
+                    systolic = ""; diastolic = ""; pulse = ""; comment = ""
+                }
+            }
+        }, enabled = systolic.isNotBlank() && diastolic.isNotBlank()) { Text("Сохранить") }
+        Text("История", style = MaterialTheme.typography.titleMedium)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(records, key = { it.id }) { item ->
+                Text("${item.systolic}/${item.diastolic} мм рт. ст. · пульс ${item.pulse ?: "—"}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlucoseScreen(repository: JournalRepository) {
+    val records by repository.glucoseMeasurements().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var value by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("mmol_l") }
+    var context by remember { mutableStateOf("") }
+    var comment by remember { mutableStateOf("") }
+    Page("Глюкоза") {
+        Field(value, "Показатель", { value = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { unit = "mmol_l" }, enabled = unit != "mmol_l") { Text("ммоль/л") }
+            Button(onClick = { unit = "mg_dl" }, enabled = unit != "mg_dl") { Text("мг/дл") }
+        }
+        Field(context, "Контекст (например, натощак)", { context = it })
+        OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            val number = value.replace(',', '.').toDoubleOrNull()
+            if (number != null && number > 0) {
+                scope.launch {
+                    repository.saveGlucose(value = number, unit = unit, measuredAt = System.currentTimeMillis(),
+                        context = context.ifBlank { null }, comment = comment.ifBlank { null })
+                    value = ""; context = ""; comment = ""
+                }
+            }
+        }, enabled = value.isNotBlank()) { Text("Сохранить") }
+        Text("История", style = MaterialTheme.typography.titleMedium)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(records, key = { it.id }) { item ->
+                Text("${item.glucoseValue} ${if (item.glucoseUnit == "mmol_l") "ммоль/л" else "мг/дл"}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MedicationScreen(repository: JournalRepository) {
+    val catalog by repository.medications().collectAsState(initial = emptyList())
+    val entries by repository.medicationEntries().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var dose by remember { mutableStateOf("") }
+    var doseUnit by remember { mutableStateOf("ед.") }
+    var comment by remember { mutableStateOf("") }
+    Page("Медикаменты") {
+        Field(name, "Название препарата", { name = it })
+        Field(dose, "Доза (необязательно)", { dose = it })
+        Field(doseUnit, "Единица дозы", { doseUnit = it })
+        OutlinedTextField(comment, { comment = it }, label = { Text("Комментарий") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            if (name.isNotBlank() && (dose.isBlank() || dose.replace(',', '.').toDoubleOrNull() != null)) {
+                scope.launch {
+                    val medication = catalog.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+                        ?: MedicationEntity(UUID.randomUUID().toString(), name.trim(), null, doseUnit.ifBlank { null }, null)
+                            .also { repository.saveMedication(it) }
+                    repository.saveMedicationEntry(
+                        MedicationEntryEntity(
+                            id = UUID.randomUUID().toString(),
+                            medicationId = medication.id,
+                            medicationNameSnapshot = medication.name,
+                            dose = dose.replace(',', '.').toDoubleOrNull(),
+                            doseUnit = doseUnit.ifBlank { null },
+                            takenAt = System.currentTimeMillis(),
+                            comment = comment.ifBlank { null },
+                        )
+                    )
+                    name = ""; dose = ""; comment = ""
+                }
+            }
+        }, enabled = name.isNotBlank()) { Text("Записать приём") }
+        Text("История приёма", style = MaterialTheme.typography.titleMedium)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(entries, key = { it.id }) { item ->
+                Text("${item.medicationNameSnapshot} · ${item.dose ?: "—"} ${item.doseUnit ?: ""}")
+                if (!item.comment.isNullOrBlank()) Text(item.comment)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportsScreen(repository: JournalRepository) {
+    val pressure by repository.pressureMeasurements().collectAsState(initial = emptyList())
+    val glucose by repository.glucoseMeasurements().collectAsState(initial = emptyList())
+    val medicationEntries by repository.medicationEntries().collectAsState(initial = emptyList())
+    Page("Отчёты") {
+        Text("Давление: ${pressure.size} записей")
+        Text("Глюкоза: ${glucose.size} записей")
+        Text("Приём медикаментов: ${medicationEntries.size} записей")
+        Text("Сводки по периодам и экспорт будут добавлены следующим этапом.")
     }
 }
