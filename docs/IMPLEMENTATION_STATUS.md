@@ -23,13 +23,15 @@
 - [x] Conflicts are persisted server-side, survive retried requests and can be resolved explicitly.
 - [x] PostgreSQL checksum-verified migrations 001–006.
 - [x] JWT signing secret minimum length validation.
+- [x] Patient-confirmed mentor invitations, explicit permission grants/revocation, and mentor-only access to permitted pressure/glucose history.
+- [x] Measurement-created mentor outbox events; pending notifications are hidden/cancelled when patient permissions are withdrawn. External delivery worker remains unconfigured pending a dedicated notification provider.
 - [x] Docker image, isolated Docker Compose API/PostgreSQL stack and HTTPS reverse-proxy template.
 
 ### CI
 - [x] PostgreSQL migrations, Python compile checks and backend tests.
 - [x] Android debug APK and release AAB build steps.
 - [x] CI uploads APK and AAB artifacts; the release AAB is unsigned unless release signing credentials are configured.
-- [x] Latest CI run passed: 14 backend tests, PostgreSQL migrations, Docker image build, Compose validation, Android debug APK and release AAB.
+- [x] Latest CI run passed: 16 backend tests, PostgreSQL migrations, Docker image build, Compose validation, Android debug APK and release AAB.
 
 ## Remaining before a cloud-connected user test
 
