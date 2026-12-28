@@ -9,6 +9,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 data class AnonymousAccountRequest(
@@ -46,6 +47,20 @@ data class SyncMutationResult(
     @Json(name = "operation_id") val operationId: String,
     val status: String,
     val revision: Long?,
+    @Json(name = "conflict_id") val conflictId: String?,
+    @Json(name = "server_revision") val serverRevision: Long?,
+    @Json(name = "server_data") val serverData: Map<String, Any?>?,
+)
+
+data class SyncConflictResolveRequest(val resolution: String)
+
+data class SyncConflictResolveResponse(
+    val status: String,
+    val resolution: String,
+    @Json(name = "entity_type") val entityType: String,
+    @Json(name = "entity_id") val entityId: String,
+    val revision: Long,
+    val data: Map<String, Any?>?,
 )
 
 data class SyncPushResponse(val results: List<SyncMutationResult>)
@@ -88,6 +103,13 @@ interface HealthJournalApi {
         @Query("after_sequence") afterSequence: Long,
         @Query("limit") limit: Int = 200,
     ): SyncPullResponse
+
+    @POST("sync/conflicts/{conflictId}/resolve")
+    suspend fun resolveConflict(
+        @Header("Authorization") authorization: String,
+        @Path("conflictId") conflictId: String,
+        @Body request: SyncConflictResolveRequest,
+    ): SyncConflictResolveResponse
 
     @POST("sync/ack")
     suspend fun acknowledgeChanges(
