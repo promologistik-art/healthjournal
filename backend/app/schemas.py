@@ -35,3 +35,7 @@ class SyncPushRequest(BaseModel):
 
 class SyncAckRequest(BaseModel):
     sequence: int = Field(ge=0)
+
+
+class SyncConflictResolveRequest(BaseModel):
+    resolution: Literal["keep_server", "keep_client"]
