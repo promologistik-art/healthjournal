@@ -410,23 +410,42 @@ private fun ReportsScreen(repository: JournalRepository) {
     val glucose by repository.glucoseMeasurements().collectAsState(initial = emptyList())
     val medicationEntries by repository.medicationEntries().collectAsState(initial = emptyList())
     var periodDays by remember { mutableIntStateOf(30) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
     val cutoff = if (periodDays == 0) 0L else now - periodDays * 24L * 60L * 60L * 1000L
     val filteredPressure = pressure.filter { it.measuredAt >= cutoff }
     val filteredGlucose = glucose.filter { it.measuredAt >= cutoff }
     val filteredMedication = medicationEntries.filter { it.takenAt >= cutoff }
+    val dateFormatter = remember { java.text.DateFormat.getDateTimeInstance() }
+    val reportLines = buildList {
+        add("HealthJournal — отчёт")
+        add("Период: " + if (periodDays == 0) "вся история" else "последние $periodDays дней")
+        add("")
+        add("ДАВЛЕНИЕ")
+        filteredPressure.forEach {
+            add("${dateFormatter.format(java.util.Date(it.measuredAt))}: ${it.systolic}/${it.diastolic} мм рт. ст.; пульс ${it.pulse ?: "—"}; ${it.comment.orEmpty()}")
+        }
+        add("")
+        add("ГЛЮКОЗА")
+        filteredGlucose.forEach {
+            add("${dateFormatter.format(java.util.Date(it.measuredAt))}: ${it.glucoseValue ?: "—"} ${it.glucoseUnit.orEmpty()}; ${it.comment.orEmpty()}")
+        }
+        add("")
+        add("МЕДИКАМЕНТЫ")
+        filteredMedication.forEach {
+            add("${dateFormatter.format(java.util.Date(it.takenAt))}: ${it.medicationNameSnapshot} ${it.dose ?: ""} ${it.doseUnit.orEmpty()}; ${it.comment.orEmpty()}")
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri ->
         if (uri != null) {
-            val rows = mutableListOf(
-                "type,date,value,unit,pulse,comment"
-            )
+            val rows = mutableListOf("type,date,value,unit,pulse,comment")
             filteredPressure.forEach {
                 rows += listOf(
                     "pressure",
-                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.measuredAt)),
+                    dateFormatter.format(java.util.Date(it.measuredAt)),
                     "${it.systolic}/${it.diastolic}",
                     "mmHg",
                     it.pulse?.toString().orEmpty(),
@@ -436,7 +455,7 @@ private fun ReportsScreen(repository: JournalRepository) {
             filteredGlucose.forEach {
                 rows += listOf(
                     "glucose",
-                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.measuredAt)),
+                    dateFormatter.format(java.util.Date(it.measuredAt)),
                     it.glucoseValue?.toString().orEmpty(),
                     it.glucoseUnit.orEmpty(),
                     "",
@@ -446,7 +465,7 @@ private fun ReportsScreen(repository: JournalRepository) {
             filteredMedication.forEach {
                 rows += listOf(
                     "medication",
-                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.takenAt)),
+                    dateFormatter.format(java.util.Date(it.takenAt)),
                     "${it.medicationNameSnapshot} ${it.dose ?: ""}",
                     it.doseUnit.orEmpty(),
                     "",
@@ -458,7 +477,21 @@ private fun ReportsScreen(repository: JournalRepository) {
                     it.write("\uFEFF")
                     it.write(rows.joinToString("\r\n"))
                 } ?: error("Не удалось открыть файл для записи")
+            }.onSuccess {
+                exportMessage = "CSV сохранён"
+            }.onFailure {
+                exportMessage = it.message ?: "Не удалось создать CSV"
             }
+        }
+    }
+
+    val pdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching { writeReportPdf(context, uri, reportLines) }
+                .onSuccess { exportMessage = "PDF сохранён" }
+                .onFailure { exportMessage = it.message ?: "Не удалось создать PDF" }
         }
     }
 
@@ -479,6 +512,51 @@ private fun ReportsScreen(repository: JournalRepository) {
         }) {
             Text("Экспортировать CSV")
         }
+        Button(onClick = {
+            val suffix = if (periodDays == 0) "all" else "${periodDays}d"
+            pdfLauncher.launch("healthjournal-$suffix.pdf")
+        }) {
+            Text("Экспортировать PDF")
+        }
+        exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+private fun writeReportPdf(
+    context: android.content.Context,
+    uri: android.net.Uri,
+    lines: List<String>,
+) {
+    val document = android.graphics.pdf.PdfDocument()
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    var pageNumber = 1
+    var page = document.startPage(
+        android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+    )
+    var y = 52f
+    try {
+        lines.forEachIndexed { index, line ->
+            val size = if (index == 0) 18f else 11f
+            paint.textSize = size
+            val chunks = if (line.isBlank()) listOf("") else line.chunked(82)
+            chunks.forEach { chunk ->
+                if (y > 800f) {
+                    document.finishPage(page)
+                    pageNumber += 1
+                    page = document.startPage(
+                        android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+                    )
+                    y = 52f
+                }
+                if (chunk.isNotEmpty()) page.canvas.drawText(chunk, 40f, y, paint)
+                y += if (index == 0) 28f else 18f
+            }
+        }
+        document.finishPage(page)
+        context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
+            ?: error("Не удалось открыть файл для записи")
+    } finally {
+        document.close()
     }
 }
 
