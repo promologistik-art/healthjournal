@@ -52,7 +52,10 @@ gradle -p android :app:assembleDebug -PHEALTHJOURNAL_API_BASE_URL=https://api.ex
 ```
 
 A release AAB built without a release keystore is unsigned and cannot be submitted to RuStore.
-Release signing credentials are intentionally not stored in this repository.
+To sign locally or in a protected CI environment, provide all four environment variables:
+`HEALTHJOURNAL_KEYSTORE_FILE`, `HEALTHJOURNAL_KEYSTORE_PASSWORD`,
+`HEALTHJOURNAL_KEY_ALIAS` and `HEALTHJOURNAL_KEY_PASSWORD`. The keystore and passwords
+must remain outside Git; no signing credentials are stored in this repository.
 
 ## Product boundaries
 
