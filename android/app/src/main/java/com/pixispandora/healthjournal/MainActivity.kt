@@ -131,8 +131,46 @@ private fun Field(value: String, label: String, onValue: (String) -> Unit) {
 private fun HomeScreen(repository: JournalRepository, accountStatus: String) {
     val measurements by repository.measurements().collectAsState(initial = emptyList())
     val entries by repository.medicationEntries().collectAsState(initial = emptyList())
+    val conflicts by repository.syncConflicts().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var conflictMessage by remember { mutableStateOf<String?>(null) }
     Page("Журнал здоровья") {
         Text(accountStatus, style = MaterialTheme.typography.bodySmall)
+        if (conflicts.isNotEmpty()) {
+            Text("Требуют решения конфликты синхронизации: ${conflicts.size}",
+                style = MaterialTheme.typography.titleMedium)
+            conflicts.forEach { conflict ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            when (conflict.entityType) {
+                                "measurement" -> "Измерение"
+                                "medication" -> "Карточка медикамента"
+                                else -> "Запись о приёме медикамента"
+                            } + " · ${conflict.entityId.take(8)}"
+                        )
+                        Text("На сервере и на устройстве есть разные версии. Выберите, какую оставить.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { repository.resolveSyncConflict(conflict, "keep_server") }
+                                        .onSuccess { conflictMessage = "Оставлена версия с сервера" }
+                                        .onFailure { conflictMessage = it.message ?: "Не удалось разрешить конфликт" }
+                                }
+                            }) { Text("Версия сервера") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { repository.resolveSyncConflict(conflict, "keep_client") }
+                                        .onSuccess { conflictMessage = "Оставлена версия устройства" }
+                                        .onFailure { conflictMessage = it.message ?: "Не удалось разрешить конфликт" }
+                                }
+                            }) { Text("Моя версия") }
+                        }
+                    }
+                }
+            }
+        }
+        conflictMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text("Измерений: ${measurements.size}")
         Text("Записей о приёме медикаментов: ${entries.size}")
         Text("Последние записи", style = MaterialTheme.typography.titleMedium)
