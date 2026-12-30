@@ -715,7 +715,9 @@ $("#app").addEventListener("click", async event => {
     const item = list.find(x => x.id === actionButton.dataset.id);
     if (item && confirm("Удалить эту запись?")) {
       try {
-        if (type === "medication") {
+        if (Number(item.revision || 0) === 0) {
+          state.offlineQueue = state.offlineQueue.filter(x=>x.entity_id!==item.id);
+        } else if (type === "medication") {
           if (navigator.onLine) await api(`medications/${item.id}`, {method:"DELETE"});
           else queuePatch(type,item.id,{},1,"delete");
         } else if (Number(item.revision || 0) === 0) {
@@ -759,16 +761,18 @@ $("#app").addEventListener("click", async event => {
           payload.dose_unit=unit || null;payload.comment=comment || null;
         } else {
           const name=ask("Название препарата",item.name); if(name===null)return;
+          const form=ask("Форма",item.form || ""); if(form===null)return;
+          const unit=ask("Единица дозы",item.default_dose_unit || ""); if(unit===null)return;
           const notes=ask("Комментарий",item.notes || ""); if(notes===null)return;
-          payload.name=name.trim();payload.notes=notes || null;
+          payload.name=name.trim();payload.form=form || null;payload.default_dose_unit=unit || null;payload.notes=notes || null;
         }
         const revision=Number(item.revision || 1);
-        if(navigator.onLine) {
+        if(navigator.onLine && revision > 0) {
           const path=type==="measurement"?`measurements/${item.id}`:type==="medication_entry"?`medication-entries/${item.id}`:`medications/${item.id}`;
           const query=type==="medication"?"":`?expected_revision=${revision}`;
           await api(`${path}${query}`,{method:"PATCH",body:JSON.stringify(payload)});
         } else queuePatch(type,item.id,payload,revision);
-        Object.assign(item,payload,{revision:revision+(navigator.onLine?1:0)});persistLocalData();state.notice="Изменения сохранены";
+        Object.assign(item,payload,{revision:revision+(navigator.onLine && revision > 0 ? 1 : 0)});persistLocalData();state.notice="Изменения сохранены";
       } catch(error) { if(isNetworkError(error)){queuePatch(type,item.id,payload,Number(item.revision||1));Object.assign(item,payload);persistLocalData();state.notice="Изменения сохранены офлайн";}else state.error=error.message; }
       render();
     }
