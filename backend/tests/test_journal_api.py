@@ -129,3 +129,35 @@ def test_medication_entry_revision_delete_and_sync_tombstone() -> None:
         ]
         assert [item["operation"] for item in entry_changes] == ["upsert", "upsert", "delete"]
         assert entry_changes[-1]["data"] is None
+
+
+
+def test_medication_can_be_edited_and_remains_account_scoped() -> None:
+    with TestClient(app) as client:
+        owner = _session(client)
+        other = _session(client)
+        medication_id = str(uuid4())
+        created = client.post(
+            "/v1/medications",
+            headers=owner,
+            json={"id": medication_id, "name": "Vitamin D", "form": "capsule"},
+        )
+        assert created.status_code == 201
+
+        edited = client.patch(
+            f"/v1/medications/{medication_id}",
+            headers=owner,
+            json={"name": "Vitamin D3", "notes": "after breakfast"},
+        )
+        assert edited.status_code == 200
+        listed = client.get("/v1/medications", headers=owner)
+        assert listed.status_code == 200
+        assert listed.json()["items"][0]["name"] == "Vitamin D3"
+        assert listed.json()["items"][0]["notes"] == "after breakfast"
+
+        forbidden = client.patch(
+            f"/v1/medications/{medication_id}",
+            headers=other,
+            json={"name": "Other account"},
+        )
+        assert forbidden.status_code == 404
