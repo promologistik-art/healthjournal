@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
@@ -53,6 +57,33 @@ import java.util.UUID
 import org.json.JSONObject
 
 private val sections = listOf("Главная", "Давление", "Глюкоза", "Медикаменты", "Отчёты")
+private val sectionGlyphs = listOf("⌂", "♥", "◉", "✚", "▤")
+
+private val HealthJournalLightColors = lightColorScheme(
+    primary = Color(0xFF087F76),
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = Color(0xFF397E79),
+    onSecondary = Color(0xFFFFFFFF),
+    background = Color(0xFFF3F6F8),
+    onBackground = Color(0xFF18323F),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF18323F),
+    surfaceVariant = Color(0xFFE5ECEF),
+    onSurfaceVariant = Color(0xFF60747E),
+)
+
+private val HealthJournalDarkColors = darkColorScheme(
+    primary = Color(0xFF69D5C5),
+    onPrimary = Color(0xFF062C2A),
+    secondary = Color(0xFF8ACFC5),
+    onSecondary = Color(0xFF102E2B),
+    background = Color(0xFF111820),
+    onBackground = Color(0xFFEAF1F5),
+    surface = Color(0xFF202B35),
+    onSurface = Color(0xFFEAF1F5),
+    surfaceVariant = Color(0xFF2B3945),
+    onSurfaceVariant = Color(0xFFB2C0CA),
+)
 private val glucoseContexts = listOf(
     null to "Не указано",
     "fasting" to "Натощак",
@@ -76,6 +107,10 @@ private fun HealthJournalApp() {
     val database = remember { HealthJournalDatabase.get(context) }
     val repository = remember { JournalRepository(database.journalDao(), context) }
     var selected by remember { mutableIntStateOf(0) }
+    var darkTheme by remember {
+        mutableStateOf(context.getSharedPreferences("healthjournal_ui", android.content.Context.MODE_PRIVATE)
+            .getBoolean("dark_theme", true))
+    }
     var accountStatus by remember { mutableStateOf("Локальный режим") }
 
     LaunchedEffect(Unit) {
@@ -90,15 +125,37 @@ private fun HealthJournalApp() {
         }
     }
 
-    MaterialTheme {
+    MaterialTheme(colorScheme = if (darkTheme) HealthJournalDarkColors else HealthJournalLightColors) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("HealthJournal", style = MaterialTheme.typography.titleLarge)
+                            Text("Личный дневник здоровья", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = {
+                            darkTheme = !darkTheme
+                            context.getSharedPreferences("healthjournal_ui", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("dark_theme", darkTheme).apply()
+                        }) {
+                            Text(if (darkTheme) "☼ Светлая" else "◐ Тёмная")
+                        }
+                    }
+                }
+            },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     sections.forEachIndexed { index, title ->
                         NavigationBarItem(
                             selected = selected == index,
                             onClick = { selected = index },
-                            icon = {},
+                            icon = { Text(sectionGlyphs[index], style = MaterialTheme.typography.titleMedium) },
                             label = { Text(title) },
                         )
                     }
