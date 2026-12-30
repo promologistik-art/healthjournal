@@ -199,6 +199,9 @@ try {
   }));
   await accountPage.goto(`http://127.0.0.1:${address.port}/`);
   await accountPage.locator('[data-page="account"]').first().click();
+  await accountPage.getByText("Telegram не привязан", { exact: true }).waitFor();
+  await accountPage.locator("#telegram-login-widget").waitFor({ state: "detached" });
+  await accountPage.locator('[data-action="telegram-mode"][data-mode="link"]').click();
   await accountPage.getByText("Telegram привязан", { exact: true }).waitFor();
   await accountPage.evaluate(() => { window.__hjWidgetFired = false; });
   await accountPage.locator('[data-action="telegram-mode"][data-mode="recover"]').click();
