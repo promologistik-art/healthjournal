@@ -125,7 +125,7 @@ function isNetworkError(error) {
 function enqueueOffline(item) {
   const idx = state.offlineQueue.findIndex(x => x.entity_type === item.entity_type && x.entity_id === item.entity_id);
   if (idx >= 0 && state.offlineQueue[idx].operation === "push" && item.operation !== "delete") {
-    state.offlineQueue[idx].payload = item.payload;
+    state.offlineQueue[idx].payload = { ...state.offlineQueue[idx].payload, ...item.payload };
   } else if (idx >= 0 && state.offlineQueue[idx].operation === "push" && item.operation === "delete") {
     state.offlineQueue.splice(idx, 1);
   } else if (idx >= 0) state.offlineQueue[idx] = { ...state.offlineQueue[idx], ...item };
@@ -202,6 +202,7 @@ async function syncAll() {
   state.error = "";
   render();
   try {
+    await flushOfflineQueue();
     let cursor = state.sequence;
     let more = true;
     while (more) {
@@ -213,7 +214,6 @@ async function syncAll() {
       state.sequence = cursor;
     }
     await api("sync/ack", { method: "POST", body: JSON.stringify({ sequence: cursor }) });
-    await flushOfflineQueue();
     persistLocalData();
     state.notice = state.offlineQueue.length ? `Ожидают отправки: ${state.offlineQueue.length}` : "Данные синхронизированы";
   } catch (error) {
@@ -238,7 +238,7 @@ async function pushMutation(entityType, entityId, payload, operation = "upsert",
     method: "POST",
     body: JSON.stringify({
       mutations: [{
-        operation_id: uuid(),
+        operation_id: mutation.operation_id,
         entity_type: entityType,
         entity_id: entityId,
         operation,
@@ -280,8 +280,11 @@ async function flushOfflineQueue() {
       if (status === "conflict") throw new Error("Конфликт синхронизации: локальная версия сохранена.");
       if (!["accepted","duplicate"].includes(status)) throw new Error("Сервер не принял локальную запись.");
     } else {
-      const path = m.entity_type === "measurement" ? `measurements/${m.entity_id}` : `medication-entries/${m.entity_id}`;
-      await api(`${path}?expected_revision=${m.base_revision}`, {
+      const path = m.entity_type === "measurement" ? `measurements/${m.entity_id}`
+        : m.entity_type === "medication_entry" ? `medication-entries/${m.entity_id}`
+        : `medications/${m.entity_id}`;
+      const revisionQuery = m.entity_type === "medication" ? "" : `?expected_revision=${m.base_revision}`;
+      await api(`${path}${revisionQuery}`, {
         method: m.operation === "delete" ? "DELETE" : "PATCH",
         ...(m.operation === "patch" ? {body:JSON.stringify(m.payload)} : {})
       });
@@ -730,9 +733,9 @@ $("#app").addEventListener("click", async event => {
     const list = type === "measurement" ? state.measurements : type === "medication_entry" ? state.medicationEntries : state.medications;
     const item = list.find(x=>x.id===actionButton.dataset.id);
     if (item) {
+      let payload={};
       try {
         const ask=(label,value)=>prompt(label,value ?? "");
-        const payload={};
         if(type==="measurement") {
           const date=ask("Дата и время (ISO 8601)",item.measured_at); if(date===null)return;
           payload.measured_at=new Date(date).toISOString();
@@ -748,19 +751,22 @@ $("#app").addEventListener("click", async event => {
             payload.value=Number(value); payload.unit=item.unit; payload.measurement_context=item.measurement_context || null;
           }
         } else if(type==="medication_entry") {
+          const taken=ask("Дата и время (ISO 8601)",item.taken_at); if(taken===null)return;
           const dose=ask("Доза",item.dose ?? ""); if(dose===null)return;
+          const unit=ask("Единица дозы",item.dose_unit || ""); if(unit===null)return;
           const comment=ask("Комментарий",item.comment || ""); if(comment===null)return;
-          payload.dose=dose?Number(dose):null;payload.comment=comment || null;
+          payload.taken_at=new Date(taken).toISOString();payload.dose=dose?Number(dose):null;
+          payload.dose_unit=unit || null;payload.comment=comment || null;
         } else {
           const name=ask("Название препарата",item.name); if(name===null)return;
           const notes=ask("Комментарий",item.notes || ""); if(notes===null)return;
           payload.name=name.trim();payload.notes=notes || null;
         }
         const revision=Number(item.revision || 1);
-        if(type==="medication") throw new Error("Редактирование карточки препарата пока не поддерживается API. Измените название после синхронизации через сервер.");
         if(navigator.onLine) {
-          const path=type==="measurement"?`measurements/${item.id}`:`medication-entries/${item.id}`;
-          await api(`${path}?expected_revision=${revision}`,{method:"PATCH",body:JSON.stringify(payload)});
+          const path=type==="measurement"?`measurements/${item.id}`:type==="medication_entry"?`medication-entries/${item.id}`:`medications/${item.id}`;
+          const query=type==="medication"?"":`?expected_revision=${revision}`;
+          await api(`${path}${query}`,{method:"PATCH",body:JSON.stringify(payload)});
         } else queuePatch(type,item.id,payload,revision);
         Object.assign(item,payload,{revision:revision+(navigator.onLine?1:0)});persistLocalData();state.notice="Изменения сохранены";
       } catch(error) { if(isNetworkError(error)){queuePatch(type,item.id,payload,Number(item.revision||1));Object.assign(item,payload);persistLocalData();state.notice="Изменения сохранены офлайн";}else state.error=error.message; }
