@@ -598,6 +598,7 @@ async function mountTelegramWidget() {
         state.offlineQueue = [];
         persistLocalData();
         state.linkedIdentities = [{provider:"telegram"}];
+        state.telegramMode = "link";
         state.notice = recovered.history_import?.status === "imported" && recovered.history_import.imported > 0
           ? `Аккаунт восстановлен. Из Telegram-бота загружено записей: ${recovered.history_import.imported}.`
           : "Аккаунт восстановлен. Загружаем его дневник.";
