@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import hmac
 import time
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,16 @@ from app.schemas import TelegramLoginPayload, TelegramRecoveryRequest
 from app.security import create_access_token, hash_refresh_token
 
 router = APIRouter(prefix="/identities", tags=["identities"])
+logger = logging.getLogger(__name__)
+
+
+async def _safe_import_history(db: asyncpg.Connection, account_id: UUID,
+                               telegram_user_id: int) -> dict:
+    try:
+        return await import_telegram_history(db, account_id, telegram_user_id)
+    except Exception:
+        logger.exception("Telegram history import failed for account %s", account_id)
+        return {"status": "unavailable", "imported": 0, "skipped": 0}
 
 
 def verify_telegram_login(payload: TelegramLoginPayload, bot_token: str) -> bool:
@@ -80,7 +91,7 @@ async def link_telegram_identity(
     )
     if existing_provider is not None:
         if existing_provider["account_id"] == account_id:
-            imported = await import_telegram_history(db, account_id, int(provider_user_id))
+            imported = await _safe_import_history(db, account_id, int(provider_user_id))
             return {"provider": "telegram", "status": "already_linked", "history_import": imported}
         raise HTTPException(409, "This Telegram account is linked to another HealthJournal account")
 
@@ -204,7 +215,7 @@ async def recover_account_with_telegram(
             session_id, account_id, device_id, hash_refresh_token(refresh), expires,
         )
 
-    imported = await import_telegram_history(db, account_id, int(payload.id))
+    imported = await _safe_import_history(db, account_id, int(payload.id))
     return {
         "history_import": imported,
         "account_id": str(account_id),
@@ -229,4 +240,4 @@ async def import_linked_telegram_history(
     )
     if linked is None:
         raise HTTPException(409, "Telegram identity is not linked to this account")
-    return await import_telegram_history(db, account_id, int(linked["provider_user_id"]))
+    return await _safe_import_history(db, account_id, int(linked["provider_user_id"]))
