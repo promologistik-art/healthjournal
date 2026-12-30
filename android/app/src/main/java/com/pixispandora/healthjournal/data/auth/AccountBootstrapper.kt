@@ -7,11 +7,15 @@ import com.pixispandora.healthjournal.data.remote.HealthJournalApi
 import com.pixispandora.healthjournal.data.remote.RefreshRequest
 import com.pixispandora.healthjournal.data.remote.TelegramLoginData
 import com.pixispandora.healthjournal.data.remote.TelegramRecoveryRequest
+import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
+import com.pixispandora.healthjournal.data.sync.SyncLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class AccountBootstrapper(context: Context, private val api: HealthJournalApi) {
-    private val credentials = InstallationCredentials(context)
+    private val appContext = context.applicationContext
+    private val credentials = InstallationCredentials(appContext)
 
     suspend fun ensureAnonymousAccount(): StoredSession = withContext(Dispatchers.IO) {
         val existing = credentials.loadSession()
@@ -43,23 +47,42 @@ class AccountBootstrapper(context: Context, private val api: HealthJournalApi) {
 
     suspend fun recoverWithTelegram(loginData: TelegramLoginData): StoredSession =
         withContext(Dispatchers.IO) {
-            val installation = credentials.createNewInstallationIdentity()
-            val recovered = api.recoverTelegramAccount(
-                TelegramRecoveryRequest(
-                    id = loginData.id,
-                    firstName = loginData.firstName,
-                    lastName = loginData.lastName,
-                    username = loginData.username,
-                    photoUrl = loginData.photoUrl,
-                    authDate = loginData.authDate,
-                    hash = loginData.hash,
-                    installationId = installation.installationId,
-                    installationSecret = installation.installationSecret,
-                    deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".take(120),
-                )
-            )
-            credentials.saveInstallationIdentity(installation)
-            recovered.toStoredSession().also(credentials::saveSession)
+            SyncLock.mutex.withLock {
+                val dao = HealthJournalDatabase.get(appContext).journalDao()
+                val blockers = dao.accountSwitchBlockers()
+                if (blockers.pendingOperations > 0 ||
+                    blockers.syncConflicts > 0 ||
+                    blockers.unsyncedRecords > 0
+                ) {
+                    throw AccountSwitchBlockedException(
+                        blockers.pendingOperations,
+                        blockers.syncConflicts,
+                        blockers.unsyncedRecords,
+                    )
+                }
+
+                val installation = credentials.createNewInstallationIdentity()
+                val recovered = api.recoverTelegramAccount(
+                    TelegramRecoveryRequest(
+                        id = loginData.id,
+                        firstName = loginData.firstName,
+                        lastName = loginData.lastName,
+                        username = loginData.username,
+                        photoUrl = loginData.photoUrl,
+                        authDate = loginData.authDate,
+                        hash = loginData.hash,
+                        installationId = installation.installationId,
+                        installationSecret = installation.installationSecret,
+                        deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".take(120),
+                    )
+                ).toStoredSession()
+
+                // The old local cache is removed only after it is fully synced and
+                // the Telegram recovery endpoint has successfully issued a new session.
+                dao.clearForAccountSwitch()
+                credentials.saveRecoveredAccount(installation, recovered)
+                recovered
+            }
         }
 
     private fun com.pixispandora.healthjournal.data.remote.SessionResponse.toStoredSession() =
@@ -71,3 +94,17 @@ class AccountBootstrapper(context: Context, private val api: HealthJournalApi) {
             expiresIn = expiresIn,
         )
 }
+
+
+class AccountSwitchBlockedException(
+    val pendingOperations: Int,
+    val syncConflicts: Int,
+    val unsyncedRecords: Int,
+) : IllegalStateException(
+    buildString {
+        append("Сначала завершите синхронизацию текущего аккаунта.")
+        if (pendingOperations > 0) append(" В очереди: $pendingOperations операций.")
+        if (unsyncedRecords > 0) append(" Несинхронизированных записей: $unsyncedRecords.")
+        if (syncConflicts > 0) append(" Конфликтов: $syncConflicts — разрешите их на главном экране.")
+    }
+)
