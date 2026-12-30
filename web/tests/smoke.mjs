@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright";
+
+const root = path.resolve("web");
+const accountId = "11111111-1111-4111-8111-111111111111";
+const store = new Map();
+const changes = [];
+let sequence = 0;
+const session = {
+  account_id: accountId, device_id: "22222222-2222-4222-8222-222222222222",
+  session_id: "33333333-3333-4333-8333-333333333333",
+  access_token: "test-access-token", refresh_token: "test-refresh-token",
+  token_type: "Bearer", expires_in: 1800
+};
+function record(type, id, operation = "upsert") {
+  sequence += 1;
+  const data = operation === "delete" ? null : { ...store.get(id) };
+  changes.push({ sequence, entity_type: type, entity_id: id, revision: data?.revision || 1, operation, data });
+}
+function send(res, status, body = null) {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(body === null ? "" : JSON.stringify(body));
+}
+async function body(req) {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  return raw ? JSON.parse(raw) : {};
+}
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, "http://localhost");
+    if (!url.pathname.startsWith("/v1/")) {
+      const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+      const full = path.join(root, file);
+      if (!full.startsWith(root) || !fs.existsSync(full)) return send(res, 404);
+      const type = full.endsWith(".js") ? "text/javascript" : full.endsWith(".css") ? "text/css" :
+        full.endsWith(".svg") ? "image/svg+xml" : "text/html";
+      res.writeHead(200, { "content-type": type });
+      return res.end(fs.readFileSync(full));
+    }
+    const route = url.pathname.slice(4);
+    if (req.method === "POST" && route === "accounts/anonymous") return send(res, 201, session);
+    if (req.method === "POST" && route === "auth/refresh") return send(res, 200, session);
+    if (req.method === "GET" && route === "sync/pull") {
+      const after = Number(url.searchParams.get("after_sequence") || 0);
+      const limit = Number(url.searchParams.get("limit") || 200);
+      const page = changes.filter(x => x.sequence > after).slice(0, limit);
+      return send(res, 200, { changes: page, next_sequence: page.at(-1)?.sequence || after, has_more: page.length === limit });
+    }
+    if (req.method === "POST" && route === "sync/ack") return send(res, 200, { acknowledged_sequence: (await body(req)).sequence });
+    if (req.method === "GET" && route === "identities") return send(res, 200, { items: [] });
+    if (req.method === "GET" && route === "identities/telegram/config") return send(res, 200, { enabled: false, bot_username: null });
+    if (req.method === "POST" && route === "sync/push") {
+      const input = await body(req);
+      const results = [];
+      for (const mutation of input.mutations || []) {
+        if (store.has(mutation.entity_id)) {
+          results.push({ operation_id: mutation.operation_id, status: "conflict", conflict_id: "test-conflict" });
+          continue;
+        }
+        const item = { ...mutation.payload, id: mutation.entity_id, revision: 1 };
+        if (mutation.entity_type === "medication_entry" && !store.has(item.medication_id)) {
+          results.push({ operation_id: mutation.operation_id, status: "dependency_missing" });
+          continue;
+        }
+        if (mutation.entity_type === "medication_entry") {
+          item.medication_name_snapshot = store.get(item.medication_id).name;
+        }
+        store.set(mutation.entity_id, item);
+        record(mutation.entity_type, mutation.entity_id);
+        results.push({ operation_id: mutation.operation_id, status: "accepted", revision: 1 });
+      }
+      return send(res, 200, { results });
+    }
+    const match = route.match(/^(measurements|medication-entries|medications)\/([0-9a-f-]+)$/);
+    if (match) {
+      const [, collection, id] = match;
+      const item = store.get(id);
+      const type = collection === "measurements" ? "measurement" : collection === "medications" ? "medication" : "medication_entry";
+      if (!item) return send(res, 404, { detail: "Not found" });
+      if (req.method === "PATCH") {
+        const patch = await body(req);
+        Object.assign(item, patch);
+        if (type !== "medication") item.revision += 1;
+        store.set(id, item);
+        record(type, id);
+        return send(res, 200, { id, revision: item.revision || 1 });
+      }
+      if (req.method === "DELETE") {
+        store.delete(id);
+        record(type, id, "delete");
+        res.writeHead(204); return res.end();
+      }
+    }
+    return send(res, 404, { detail: `Unhandled mock API route: ${req.method} ${route}` });
+  } catch (error) {
+    return send(res, 500, { detail: error.message });
+  }
+});
+
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+const address = server.address();
+const browser = await chromium.launch({ headless: true });
+try {
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(`http://127.0.0.1:${address.port}/`);
+  await page.getByText("Обзор", { exact: true }).first().waitFor();
+  await page.locator('[data-page="pressure"]').first().click();
+  await page.locator('#pressure-form [name="systolic"]').fill("120");
+  await page.locator('#pressure-form [name="diastolic"]').fill("80");
+  await page.locator('#pressure-form [name="pulse"]').fill("70");
+  await page.locator('#pressure-form button[type="submit"]').click();
+  await page.getByText("120/80", { exact: false }).first().waitFor();
+  assert.equal([...store.values()].filter(x => x.kind === "pressure").length, 1);
+
+  await page.evaluate(() => {
+    const values = ["2026-12-30T12:00:00.000Z", "smoke edit", "125", "82", "71"];
+    window.prompt = () => values.shift();
+    window.confirm = () => true;
+  });
+  await page.locator('[data-action="edit-measurement"]').first().click();
+  await page.getByText("125/82", { exact: false }).first().waitFor();
+  await page.locator('[data-action="delete-measurement"]').first().click();
+  await page.locator(".history-card").count().then(count => assert.equal(count, 0));
+
+  await page.locator('[data-page="medications"]').first().click();
+  await page.locator('#medication-form [name="name"]').fill("Test medicine");
+  await page.locator('#medication-form button[type="submit"]').click();
+  await page.getByText("Test medicine", { exact: true }).first().waitFor();
+  await page.locator('#intake-form [name="dose"]').fill("10");
+  await page.locator('#intake-form button[type="submit"]').click();
+  await page.getByText("10", { exact: true }).first().waitFor();
+
+  await page.evaluate(() => {
+    const values = ["2026-12-30T13:00:00.000Z", "12", "mg", "updated"];
+    window.prompt = () => values.shift();
+  });
+  await page.locator('[data-action="edit-entry"]').first().click();
+  await page.getByText("12", { exact: true }).first().waitFor();
+  await page.locator('[data-action="delete-entry"]').first().click();
+
+  await context.setOffline(true);
+  await page.locator('[data-page="pressure"]').first().click();
+  await page.locator('#pressure-form [name="systolic"]').fill("130");
+  await page.locator('#pressure-form [name="diastolic"]').fill("85");
+  await page.locator('#pressure-form button[type="submit"]').click();
+  await page.getByText("130/85", { exact: false }).first().waitFor();
+  assert.equal(store.size, 1, "offline write must not reach the server immediately");
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.body.innerText.includes("Данные синхронизированы"), { timeout: 10000 }).catch(() => {});
+  await page.locator('[data-action="sync"]').click();
+  await page.waitForFunction(() => document.body.innerText.includes("0 в очереди"), { timeout: 10000 });
+  assert.equal([...store.values()].filter(x => x.kind === "pressure").length, 1);
+
+  const mobile = await context.newPage({ viewport: { width: 390, height: 844 } });
+  await mobile.goto(`http://127.0.0.1:${address.port}/`);
+  await mobile.locator(".mobile-nav").waitFor();
+  const dimensions = await mobile.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    navVisible: getComputedStyle(document.querySelector(".mobile-nav")).display !== "none"
+  }));
+  assert.equal(dimensions.navVisible, true);
+  assert.ok(dimensions.scrollWidth <= dimensions.width + 1, JSON.stringify(dimensions));
+  console.log("Web/PWA browser smoke passed: desktop CRUD, medication CRUD, offline queue replay, mobile layout.");
+  await context.close();
+} finally {
+  await browser.close();
+  await new Promise(resolve => server.close(resolve));
+}
