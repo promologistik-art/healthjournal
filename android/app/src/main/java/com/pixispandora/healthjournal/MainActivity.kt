@@ -54,7 +54,6 @@ import com.pixispandora.healthjournal.data.auth.AccountBootstrapper
 import com.pixispandora.healthjournal.data.remote.HealthJournalApi
 import com.pixispandora.healthjournal.data.remote.TelegramLoginConfig
 import com.pixispandora.healthjournal.data.sync.SyncScheduler
-import com.pixispandora.healthjournal.data.sync.SyncLock
 import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
 import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
