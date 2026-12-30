@@ -20,6 +20,8 @@ const state = {
   period: 30,
   linkedIdentities: [],
   telegramConfig: null,
+  accountSettingsLoaded: false,
+  accountSettingsLoading: false,
   telegramMode: "none",
   telegramBusy: false,
   offlineQueue: []
@@ -532,7 +534,7 @@ function accountPage() {
   const modeDescription = state.telegramMode === "recover"
     ? "Будет открыт аккаунт, ранее привязанный к этому Telegram. Профиль браузера переключится на восстановленный аккаунт."
     : "Будет привязан именно тот Telegram, который вы подтвердите. Если он уже связан с другим аккаунтом, данные не будут объединены автоматически.";
-  return pageHeading("БЕЗОПАСНОСТЬ И ДОСТУП", "Ваш аккаунт", "Привяжите Telegram, чтобы восстановить дневник на другом устройстве.")
+  return pageHeading("БЕЗОПАСНОСТЬ И ДОСТУП", "Ваш аккаунт", "Управляйте способом восстановления доступа к дневнику.")
     + '<section class="panel account-panel"><div class="panel-heading"><div><h2>Профиль HealthJournal</h2><p>Идентификатор вашего облачного аккаунта</p></div><span class="form-badge mint">◎ Аккаунт</span></div>'
     + '<div class="account-id"><span>Account ID</span><code>' + escapeHtml(state.session && state.session.account_id || "—") + '</code></div>'
     + '<div class="account-status ' + (linked ? "is-linked" : "") + '"><span class="status-dot ' + (linked ? "ok" : "busy") + '"></span><div><strong>' + (linked ? "Telegram привязан" : "Telegram не привязан") + '</strong><p>' + (linked ? "Этот аккаунт можно восстановить с помощью привязанного Telegram." : "Без способа восстановления потеря данных браузера или телефона может означать потерю доступа.") + '</p></div></div>'
@@ -548,14 +550,7 @@ async function mountTelegramWidget() {
   const container = document.querySelector("#telegram-login-widget");
   if (!container) return;
   if (!state.telegramConfig) {
-    try {
-      await loadAccountSettings();
-    } catch (error) {
-      container.textContent = "Не удалось загрузить настройки аккаунта: " + error.message;
-      return;
-    }
-    if (state.page !== "account") return;
-    render();
+    container.textContent = "Загружаем настройки Telegram…";
     return;
   }
   if (!state.telegramConfig.enabled) {
@@ -645,7 +640,19 @@ function render() {
     account: accountPage
   };
   $("#app").innerHTML = shell(pages[state.page]());
-  if (state.page === "account") mountTelegramWidget();
+  if (state.page === "account") {
+    if (!state.accountSettingsLoaded && !state.accountSettingsLoading) {
+      state.accountSettingsLoading = true;
+      loadAccountSettings()
+        .catch(error => { state.error = "Не удалось загрузить настройки аккаунта: " + error.message; })
+        .finally(() => {
+          state.accountSettingsLoading = false;
+          state.accountSettingsLoaded = true;
+          if (state.page === "account") render();
+        });
+    }
+    mountTelegramWidget();
+  }
 }
 
 function setBusy(form, busy) {
