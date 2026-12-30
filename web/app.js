@@ -517,6 +517,8 @@ async function loadAccountSettings() {
       if (imported.status === "imported" && imported.imported > 0) {
         state.notice = `Из Telegram-бота восстановлено записей: ${imported.imported}.`;
         await syncAll();
+      } else if (imported.status === "not_configured" || imported.status === "unavailable") {
+        state.notice = "Telegram привязан. Подключение к архиву измерений бота пока не настроено на сервере.";
       }
     } catch (error) {
       state.notice = "Telegram привязан. Историю бота пока не удалось загрузить: " + error.message;
