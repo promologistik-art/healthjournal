@@ -59,8 +59,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle -p android :app:assembleDebug
-      - run: gradle -p android :app:bundleRelease
+      - run: gradle -p android :app:assembleDebug -PHEALTHJOURNAL_API_BASE_URL=https://journal.pixispandora.xyz/v1/
+      - run: gradle -p android :app:bundleRelease -PHEALTHJOURNAL_API_BASE_URL=https://journal.pixispandora.xyz/v1/
       - uses: actions/upload-artifact@v4
         with:
           name: healthjournal-android-builds
