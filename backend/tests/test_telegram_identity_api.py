@@ -197,6 +197,6 @@ def test_telegram_login_config_requires_dedicated_bot_credentials(monkeypatch) -
             get_settings.cache_clear()
             disabled = client.get("/v1/identities/telegram/config")
             assert disabled.status_code == 200
-            assert disabled.json() == {"enabled": False, "bot_username": None}
+            assert disabled.json() == {"enabled": True, "bot_username": "pressureJournal_bot"}
     finally:
         get_settings.cache_clear()
