@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
@@ -8,6 +9,7 @@ from uuid import UUID, uuid4
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.legacy_telegram_import import import_telegram_history
 from app.config import get_settings
 from app.db import get_connection
 from app.dependencies import current_account
@@ -15,6 +17,16 @@ from app.schemas import TelegramLoginPayload, TelegramRecoveryRequest
 from app.security import create_access_token, hash_refresh_token
 
 router = APIRouter(prefix="/identities", tags=["identities"])
+logger = logging.getLogger(__name__)
+
+
+async def _safe_import_history(db: asyncpg.Connection, account_id: UUID,
+                               telegram_user_id: int) -> dict:
+    try:
+        return await import_telegram_history(db, account_id, telegram_user_id)
+    except Exception:
+        logger.exception("Telegram history import failed for account %s", account_id)
+        return {"status": "unavailable", "imported": 0, "skipped": 0}
 
 
 def verify_telegram_login(payload: TelegramLoginPayload, bot_token: str) -> bool:
@@ -78,7 +90,8 @@ async def link_telegram_identity(
     )
     if existing_provider is not None:
         if existing_provider["account_id"] == account_id:
-            return {"provider": "telegram", "status": "already_linked"}
+            imported = await _safe_import_history(db, account_id, int(provider_user_id))
+            return {"provider": "telegram", "status": "already_linked", "history_import": imported}
         raise HTTPException(409, "This Telegram account is linked to another HealthJournal account")
 
     existing_account = await db.fetchrow(
@@ -97,7 +110,8 @@ async def link_telegram_identity(
         )
     except asyncpg.UniqueViolationError as exc:
         raise HTTPException(409, "Telegram identity is already linked") from exc
-    return {"provider": "telegram", "status": "linked"}
+    imported = await _safe_import_history(db, account_id, int(provider_user_id))
+    return {"provider": "telegram", "status": "linked", "history_import": imported}
 
 
 @router.delete("/telegram")
@@ -200,7 +214,9 @@ async def recover_account_with_telegram(
             session_id, account_id, device_id, hash_refresh_token(refresh), expires,
         )
 
+    imported = await _safe_import_history(db, account_id, int(payload.id))
     return {
+        "history_import": imported,
         "account_id": str(account_id),
         "device_id": str(device_id),
         "session_id": str(session_id),
@@ -209,3 +225,18 @@ async def recover_account_with_telegram(
         "token_type": "Bearer",
         "expires_in": settings.access_token_ttl_minutes * 60,
     }
+
+
+@router.post("/telegram/import")
+async def import_linked_telegram_history(
+    identity=Depends(current_account),
+    db: asyncpg.Connection = Depends(get_connection),
+):
+    account_id, _ = identity
+    linked = await db.fetchrow(
+        "SELECT provider_user_id FROM linked_identities "
+        "WHERE account_id=$1 AND provider='telegram'", account_id,
+    )
+    if linked is None:
+        raise HTTPException(409, "Telegram identity is not linked to this account")
+    return await _safe_import_history(db, account_id, int(linked["provider_user_id"]))
