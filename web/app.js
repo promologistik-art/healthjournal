@@ -3,7 +3,6 @@ const STORAGE = {
   installationId: "hj.web.installation_id",
   installationSecret: "hj.web.installation_secret",
   session: "hj.web.session",
-  sequence: "hj.web.sequence",
   theme: "hj.web.theme"
 };
 
@@ -14,7 +13,7 @@ const state = {
   measurements: [],
   medications: [],
   medicationEntries: [],
-  sequence: Number(localStorage.getItem(STORAGE.sequence) || 0),
+  sequence: 0,
   syncing: false,
   error: "",
   notice: "",
@@ -158,7 +157,6 @@ async function syncAll() {
       cursor = page.next_sequence ?? cursor;
       more = Boolean(page.has_more);
       state.sequence = cursor;
-      localStorage.setItem(STORAGE.sequence, String(cursor));
     }
     await api("sync/ack", { method: "POST", body: JSON.stringify({ sequence: cursor }) });
     state.notice = "Данные синхронизированы";
