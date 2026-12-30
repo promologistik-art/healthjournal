@@ -42,6 +42,11 @@ data class TelegramLoginData(
     val hash: String,
 )
 
+data class TelegramLoginConfig(
+    val enabled: Boolean,
+    @Json(name = "bot_username") val botUsername: String?,
+)
+
 data class TelegramRecoveryRequest(
     val id: Long,
     @Json(name = "first_name") val firstName: String,
@@ -113,6 +118,9 @@ interface HealthJournalApi {
 
     @POST("auth/refresh")
     suspend fun refreshSession(@Body request: RefreshRequest): SessionResponse
+
+    @GET("identities/telegram/config")
+    suspend fun telegramLoginConfig(): TelegramLoginConfig
 
     @POST("identities/telegram/link")
     suspend fun linkTelegramIdentity(

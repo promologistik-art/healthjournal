@@ -1,6 +1,9 @@
 package com.pixispandora.healthjournal
 
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.activity.ComponentActivity
@@ -13,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -42,10 +47,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import com.pixispandora.healthjournal.data.JournalRepository
 import com.pixispandora.healthjournal.data.auth.AccountBootstrapper
 import com.pixispandora.healthjournal.data.remote.HealthJournalApi
+import com.pixispandora.healthjournal.data.remote.TelegramLoginConfig
 import com.pixispandora.healthjournal.data.sync.SyncScheduler
 import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
 import com.pixispandora.healthjournal.data.local.MedicationEntity
@@ -54,6 +61,7 @@ import com.pixispandora.healthjournal.data.reports.XlsxReportWriter
 import kotlinx.coroutines.launch
 import java.util.UUID
 import org.json.JSONObject
+import com.pixispandora.healthjournal.data.remote.TelegramLoginData
 
 private val sections = listOf("Главная", "Давление", "Глюкоза", "Медикаменты", "Отчёты")
 private val sectionGlyphs = listOf("⌂", "♥", "◉", "✚", "▤")
@@ -138,6 +146,7 @@ private fun HealthJournalApp() {
                             Text("Личный дневник здоровья", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        TextButton(onClick = { selected = 5 }) { Text("Аккаунт") }
                         TextButton(onClick = {
                             darkTheme = !darkTheme
                             context.getSharedPreferences("healthjournal_ui", android.content.Context.MODE_PRIVATE)
@@ -170,11 +179,140 @@ private fun HealthJournalApp() {
                     1 -> PressureScreen(repository)
                     2 -> GlucoseScreen(repository)
                     3 -> MedicationScreen(repository)
-                    else -> ReportsScreen(repository)
+                    4 -> ReportsScreen(repository)
+                    else -> AccountScreen(accountStatus) { accountStatus = it }
                 }
             }
         }
     }
+}
+
+
+@Composable
+private fun AccountScreen(accountStatus: String, onStatusChange: (String) -> Unit) {
+    val context = LocalContext.current
+    val api = remember { runCatching { HealthJournalApi.create(BuildConfig.API_BASE_URL) }.getOrNull() }
+    val bootstrapper = remember(api) { api?.let { AccountBootstrapper(context, it) } }
+    val scope = rememberCoroutineScope()
+    var config by remember { mutableStateOf<TelegramLoginConfig?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var showLogin by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(api) {
+        if (api != null) {
+            loading = true
+            config = runCatching { api.telegramLoginConfig() }.getOrNull()
+            loading = false
+        }
+    }
+
+    Page("Аккаунт и восстановление") {
+        Text(accountStatus, style = MaterialTheme.typography.bodyMedium)
+        Text("Привяжите Telegram к текущему аккаунту. После этого веб-версию можно будет подключить к той же истории через восстановление аккаунта.")
+        if (loading) {
+            Text("Проверяем настройки Telegram…")
+        } else if (config?.enabled != true) {
+            Text("Привязка Telegram пока не настроена на сервере. Нужен отдельный Telegram-бот HealthJournal.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Button(onClick = { showLogin = true }) { Text("Привязать Telegram") }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Text("Telegram остаётся необязательным способом восстановления. Сам аккаунт и записи HealthJournal не зависят от Telegram.", style = MaterialTheme.typography.bodySmall)
+    }
+
+    if (showLogin && config?.botUsername != null && bootstrapper != null) {
+        TelegramLoginDialog(
+            botUsername = config!!.botUsername!!,
+            onDismiss = { showLogin = false },
+            onAuthenticated = { loginData ->
+                showLogin = false
+                scope.launch {
+                    loading = true
+                    message = null
+                    runCatching { bootstrapper.linkTelegramIdentity(loginData) }
+                        .onSuccess {
+                            val session = bootstrapper.ensureAnonymousAccount()
+                            onStatusChange("Telegram привязан · " + session.accountId.take(8))
+                            message = "Telegram успешно привязан к этому аккаунту."
+                        }
+                        .onFailure { message = it.message ?: "Не удалось привязать Telegram." }
+                    loading = false
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TelegramLoginDialog(
+    botUsername: String,
+    onDismiss: () -> Unit,
+    onAuthenticated: (TelegramLoginData) -> Unit,
+) {
+    var handled by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Подтверждение Telegram") },
+        text = {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(180.dp),
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = false
+                        isVerticalScrollBarEnabled = false
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val uri = request?.url ?: return true
+                                if (uri.scheme == "healthjournal" && uri.host == "telegram-auth") {
+                                    if (!handled) {
+                                        val raw = uri.getQueryParameter("payload")
+                                        if (raw != null) {
+                                            handled = true
+                                            runCatching {
+                                                val json = JSONObject(raw)
+                                                TelegramLoginData(
+                                                    id = json.getLong("id"),
+                                                    firstName = json.getString("first_name"),
+                                                    lastName = json.optString("last_name").takeIf { it.isNotBlank() },
+                                                    username = json.optString("username").takeIf { it.isNotBlank() },
+                                                    photoUrl = json.optString("photo_url").takeIf { it.isNotBlank() },
+                                                    authDate = json.getLong("auth_date"),
+                                                    hash = json.getString("hash"),
+                                                )
+                                            }.onSuccess(onAuthenticated)
+                                        }
+                                    }
+                                    return true
+                                }
+                                val host = uri.host.orEmpty()
+                                return !(uri.scheme == "https" &&
+                                    (host == "telegram.org" || host == "oauth.telegram.org" || host.endsWith(".telegram.org")))
+                            }
+                        }
+                        val safeUsername = botUsername.filter { it.isLetterOrDigit() || it == '_' }
+                        val html = """
+                            <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+                            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; frame-src https://oauth.telegram.org; img-src data: https://*.telegram.org">
+                            <style>body{font-family:sans-serif;background:transparent;color:#eaf1f5;margin:12px;display:flex;justify-content:center}</style>
+                            </head><body><div id="telegram-login"></div>
+                            <script>window.onTelegramAuth=function(user){window.location.href='healthjournal://telegram-auth?payload='+encodeURIComponent(JSON.stringify(user));};</script>
+                            <script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="$safeUsername" data-size="large" data-userpic="false" data-onauth="onTelegramAuth(user)"></script>
+                            </body></html>
+                        """.trimIndent()
+                        loadDataWithBaseURL("https://journal.pixispandora.xyz/", html, "text/html", "UTF-8", null)
+                    }
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
+        },
+    )
 }
 
 @Composable
