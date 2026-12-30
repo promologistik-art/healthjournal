@@ -529,20 +529,27 @@ async function loadAccountSettings() {
 }
 
 function accountPage() {
+  const settingsReady = state.accountSettingsLoaded;
   const linked = state.linkedIdentities.some(item => item.provider === "telegram");
   const modeTitle = state.telegramMode === "recover" ? "Войдите через Telegram другого аккаунта" : "Подтвердите свой Telegram";
   const modeDescription = state.telegramMode === "recover"
     ? "Будет открыт аккаунт, ранее привязанный к этому Telegram. Профиль браузера переключится на восстановленный аккаунт."
     : "Будет привязан именно тот Telegram, который вы подтвердите. Если он уже связан с другим аккаунтом, данные не будут объединены автоматически.";
+  const statusTitle = !settingsReady ? "Проверяем привязку Telegram…" : linked ? "Telegram привязан" : "Telegram не привязан";
+  const statusDescription = !settingsReady
+    ? "Загружаем настройки и проверяем способ восстановления."
+    : linked
+      ? "Этот аккаунт можно восстановить с помощью привязанного Telegram."
+      : "Без способа восстановления потеря данных браузера или телефона может означать потерю доступа.";
   return pageHeading("БЕЗОПАСНОСТЬ И ДОСТУП", "Ваш аккаунт", "Управляйте способом восстановления доступа к дневнику.")
     + '<section class="panel account-panel"><div class="panel-heading"><div><h2>Профиль HealthJournal</h2><p>Идентификатор вашего облачного аккаунта</p></div><span class="form-badge mint">◎ Аккаунт</span></div>'
     + '<div class="account-id"><span>Account ID</span><code>' + escapeHtml(state.session && state.session.account_id || "—") + '</code></div>'
-    + '<div class="account-status ' + (linked ? "is-linked" : "") + '"><span class="status-dot ' + (linked ? "ok" : "busy") + '"></span><div><strong>' + (linked ? "Telegram привязан" : "Telegram не привязан") + '</strong><p>' + (linked ? "Этот аккаунт можно восстановить с помощью привязанного Telegram." : "Без способа восстановления потеря данных браузера или телефона может означать потерю доступа.") + '</p></div></div>'
-    + '<div class="account-actions">' + (!linked ? '<button class="button ' + (state.telegramMode === "link" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="link">Привязать Telegram к этому аккаунту</button>' : '')
-    + '<button class="button ' + (state.telegramMode === "recover" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="recover">Восстановить другой аккаунт</button></div>'
-    + ((state.telegramMode === "recover" || (!linked && state.telegramMode === "link")) ? '<div class="telegram-widget-panel"><div class="eyebrow">' + (state.telegramMode === "link" ? "ПРИВЯЗКА" : "ВОССТАНОВЛЕНИЕ") + '</div><h3>' + modeTitle + '</h3><p>' + modeDescription + '</p><div id="telegram-login-widget"><span class="muted">Проверяем настройки Telegram…</span></div>'
+    + '<div class="account-status ' + (linked ? "is-linked" : "") + '"><span class="status-dot ' + (settingsReady ? (linked ? "ok" : "busy") : "busy") + '"></span><div><strong>' + statusTitle + '</strong><p>' + statusDescription + '</p></div></div>'
+    + (settingsReady ? '<div class="account-actions">' + (!linked ? '<button class="button ' + (state.telegramMode === "link" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="link">Привязать Telegram к этому аккаунту</button>' : '')
+    + '<button class="button ' + (state.telegramMode === "recover" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="recover">Восстановить другой аккаунт</button></div>' : '')
+    + (settingsReady && (state.telegramMode === "recover" || (!linked && state.telegramMode === "link")) ? '<div class="telegram-widget-panel"><div class="eyebrow">' + (state.telegramMode === "link" ? "ПРИВЯЗКА" : "ВОССТАНОВЛЕНИЕ") + '</div><h3>' + modeTitle + '</h3><p>' + modeDescription + '</p><div id="telegram-login-widget"><span class="muted">Проверяем настройки Telegram…</span></div>'
     + (state.telegramBusy ? '<p class="muted">Обрабатываем подтверждение…</p>' : "") + '</div>' : '')
-    + (!state.telegramConfig || !state.telegramConfig.enabled ? '<div class="alert">Вход через Telegram пока не настроен на сервере. Нужны токен и username отдельного Telegram-бота HealthJournal.</div>' : "")
+    + (settingsReady && (!state.telegramConfig || !state.telegramConfig.enabled) ? '<div class="alert">Вход через Telegram пока не настроен на сервере. Нужны токен и username отдельного Telegram-бота HealthJournal.</div>' : "")
     + '</section><p class="muted account-footnote">Не очищайте данные браузера или приложения, пока не настроен способ восстановления. Telegram не является обязательной регистрацией.</p>';
 }
 
