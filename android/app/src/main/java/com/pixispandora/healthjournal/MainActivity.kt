@@ -54,6 +54,7 @@ import com.pixispandora.healthjournal.data.auth.AccountBootstrapper
 import com.pixispandora.healthjournal.data.remote.HealthJournalApi
 import com.pixispandora.healthjournal.data.remote.TelegramLoginConfig
 import com.pixispandora.healthjournal.data.sync.SyncScheduler
+import com.pixispandora.healthjournal.data.sync.SyncLock
 import com.pixispandora.healthjournal.data.local.HealthJournalDatabase
 import com.pixispandora.healthjournal.data.local.MedicationEntity
 import com.pixispandora.healthjournal.data.local.MedicationEntryEntity
@@ -197,6 +198,7 @@ private fun AccountScreen(accountStatus: String, onStatusChange: (String) -> Uni
     var config by remember { mutableStateOf<TelegramLoginConfig?>(null) }
     var loading by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
+    var loginPurpose by remember { mutableStateOf("link") }
     var message by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(api) {
@@ -209,16 +211,31 @@ private fun AccountScreen(accountStatus: String, onStatusChange: (String) -> Uni
 
     Page("Аккаунт и восстановление") {
         Text(accountStatus, style = MaterialTheme.typography.bodyMedium)
-        Text("Привяжите Telegram к текущему аккаунту. После этого веб-версию можно будет подключить к той же истории через восстановление аккаунта.")
+        Text("Привяжите Telegram к текущему аккаунту или восстановите на этом устройстве другой аккаунт.")
         if (loading) {
             Text("Проверяем настройки Telegram…")
         } else if (config?.enabled != true) {
-            Text("Привязка Telegram пока не настроена на сервере. Нужен отдельный Telegram-бот HealthJournal.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Telegram Login пока не настроен на сервере. Бот: @pressureJournal_bot.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Button(onClick = { showLogin = true }) { Text("Привязать Telegram") }
+            Button(
+                onClick = { loginPurpose = "link"; showLogin = true },
+                enabled = !loading,
+            ) { Text("Привязать Telegram к этому аккаунту") }
+            Button(
+                onClick = { loginPurpose = "recover"; showLogin = true },
+                enabled = !loading,
+            ) { Text("Восстановить другой аккаунт") }
+            TextButton(onClick = {
+                SyncScheduler.enqueue(context)
+                message = "Синхронизация текущего аккаунта запущена. Дождитесь её завершения перед восстановлением."
+            }, enabled = !loading) { Text("Синхронизировать текущий аккаунт") }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text("Telegram остаётся необязательным способом восстановления. Сам аккаунт и записи HealthJournal не зависят от Telegram.", style = MaterialTheme.typography.bodySmall)
+        Text(
+            "При восстановлении приложение сначала проверяет очередь и конфликты синхронизации. Если остались несохранённые данные, переключение будет остановлено. После успешной проверки локальный кэш заменится историей выбранного аккаунта; данные старого аккаунта останутся в облаке.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 
     if (showLogin && config?.botUsername != null && bootstrapper != null) {
@@ -230,13 +247,25 @@ private fun AccountScreen(accountStatus: String, onStatusChange: (String) -> Uni
                 scope.launch {
                     loading = true
                     message = null
-                    runCatching { bootstrapper.linkTelegramIdentity(loginData) }
-                        .onSuccess {
-                            val session = bootstrapper.ensureAnonymousAccount()
-                            onStatusChange("Telegram привязан · " + session.accountId.take(8))
-                            message = "Telegram успешно привязан к этому аккаунту."
-                        }
-                        .onFailure { message = it.message ?: "Не удалось привязать Telegram." }
+                    if (loginPurpose == "recover") {
+                        runCatching { bootstrapper.recoverWithTelegram(loginData) }
+                            .onSuccess { session ->
+                                onStatusChange("Восстановлен аккаунт · " + session.accountId.take(8))
+                                SyncScheduler.enqueue(context)
+                                message = "Аккаунт восстановлен. Загружаем его историю из облака."
+                            }
+                            .onFailure { error ->
+                                message = error.message ?: "Не удалось восстановить аккаунт."
+                            }
+                    } else {
+                        runCatching { bootstrapper.linkTelegramIdentity(loginData) }
+                            .onSuccess {
+                                val session = bootstrapper.ensureAnonymousAccount()
+                                onStatusChange("Telegram привязан · " + session.accountId.take(8))
+                                message = "Telegram успешно привязан к этому аккаунту."
+                            }
+                            .onFailure { message = it.message ?: "Не удалось привязать Telegram." }
+                    }
                     loading = false
                 }
             },
