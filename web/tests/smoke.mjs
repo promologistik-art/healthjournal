@@ -119,6 +119,8 @@ const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext({ viewport: { width: 1365, height: 900 } });
   const page = await context.newPage();
+  page.on("dialog", dialog => dialog.accept());
+  page.on("pageerror", error => console.error("browser page error:", error.message));
   await page.goto(`http://127.0.0.1:${address.port}/`);
   await page.getByText("Обзор", { exact: true }).first().waitFor();
   await page.locator('[data-page="pressure"]').first().click();
@@ -137,7 +139,10 @@ try {
   await page.locator('[data-action="edit-measurement"]').first().click();
   await page.getByText("125/82", { exact: false }).first().waitFor();
   await page.locator('[data-action="delete-measurement"]').first().click();
-  await page.locator(".history-card").count().then(count => assert.equal(count, 0));
+  await page.waitForFunction(() => document.querySelectorAll(".history-card").length === 0, null, { timeout: 5000 }).catch(async () => {
+    console.error("Delete measurement did not remove card:", await page.locator("#app").innerText());
+    throw new Error("Delete measurement UI action did not complete");
+  });
 
   await page.locator('[data-page="medications"]').first().click();
   await page.locator('#medication-form [name="name"]').fill("Test medicine");
