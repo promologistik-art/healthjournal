@@ -68,17 +68,27 @@ class InstallationCredentials(context: Context) {
 
     @Synchronized
     fun saveSession(session: StoredSession) {
-        val json = JSONObject().apply {
-            put("account_id", session.accountId)
-            put("device_id", session.deviceId)
-            put("access_token", session.accessToken)
-            put("refresh_token", session.refreshToken)
-            put("expires_in", session.expiresIn)
-        }.toString()
-        check(preferences.edit().putString("session", encrypt(json)).commit()) {
+        check(preferences.edit().putString("session", encrypt(sessionJson(session))).commit()) {
             "Unable to persist session"
         }
     }
+
+    @Synchronized
+    fun saveRecoveredAccount(identity: InstallationIdentity, session: StoredSession) {
+        check(preferences.edit()
+            .putString("installation_id", identity.installationId)
+            .putString("installation_secret", encrypt(identity.installationSecret))
+            .putString("session", encrypt(sessionJson(session)))
+            .commit()) { "Unable to persist recovered account" }
+    }
+
+    private fun sessionJson(session: StoredSession): String = JSONObject().apply {
+        put("account_id", session.accountId)
+        put("device_id", session.deviceId)
+        put("access_token", session.accessToken)
+        put("refresh_token", session.refreshToken)
+        put("expires_in", session.expiresIn)
+    }.toString()
 
     @Synchronized
     fun loadSession(): StoredSession? {
