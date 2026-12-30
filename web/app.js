@@ -20,7 +20,7 @@ const state = {
   period: 30,
   linkedIdentities: [],
   telegramConfig: null,
-  telegramMode: "link",
+  telegramMode: "none",
   telegramBusy: false,
   offlineQueue: []
 };
@@ -528,17 +528,17 @@ async function loadAccountSettings() {
 
 function accountPage() {
   const linked = state.linkedIdentities.some(item => item.provider === "telegram");
-  const modeTitle = state.telegramMode === "link" ? "Подтвердите свой Telegram" : "Войдите через Telegram другого аккаунта";
-  const modeDescription = state.telegramMode === "link"
-    ? "Будет привязан именно тот Telegram, который вы подтвердите. Если он уже связан с другим аккаунтом, данные не будут объединены автоматически."
-    : "Будет открыт аккаунт, ранее привязанный к этому Telegram. Профиль браузера переключится на восстановленный аккаунт.";
+  const modeTitle = state.telegramMode === "recover" ? "Войдите через Telegram другого аккаунта" : "Подтвердите свой Telegram";
+  const modeDescription = state.telegramMode === "recover"
+    ? "Будет открыт аккаунт, ранее привязанный к этому Telegram. Профиль браузера переключится на восстановленный аккаунт."
+    : "Будет привязан именно тот Telegram, который вы подтвердите. Если он уже связан с другим аккаунтом, данные не будут объединены автоматически.";
   return pageHeading("БЕЗОПАСНОСТЬ И ДОСТУП", "Ваш аккаунт", "Привяжите Telegram, чтобы восстановить дневник на другом устройстве.")
     + '<section class="panel account-panel"><div class="panel-heading"><div><h2>Профиль HealthJournal</h2><p>Идентификатор вашего облачного аккаунта</p></div><span class="form-badge mint">◎ Аккаунт</span></div>'
     + '<div class="account-id"><span>Account ID</span><code>' + escapeHtml(state.session && state.session.account_id || "—") + '</code></div>'
     + '<div class="account-status ' + (linked ? "is-linked" : "") + '"><span class="status-dot ' + (linked ? "ok" : "busy") + '"></span><div><strong>' + (linked ? "Telegram привязан" : "Telegram не привязан") + '</strong><p>' + (linked ? "Этот аккаунт можно восстановить с помощью привязанного Telegram." : "Без способа восстановления потеря данных браузера или телефона может означать потерю доступа.") + '</p></div></div>'
     + '<div class="account-actions">' + (!linked ? '<button class="button ' + (state.telegramMode === "link" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="link">Привязать Telegram к этому аккаунту</button>' : '')
     + '<button class="button ' + (state.telegramMode === "recover" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="recover">Восстановить другой аккаунт</button></div>'
-    + ((!linked || state.telegramMode === "recover") ? '<div class="telegram-widget-panel"><div class="eyebrow">' + (state.telegramMode === "link" ? "ПРИВЯЗКА" : "ВОССТАНОВЛЕНИЕ") + '</div><h3>' + modeTitle + '</h3><p>' + modeDescription + '</p><div id="telegram-login-widget"><span class="muted">Проверяем настройки Telegram…</span></div>'
+    + ((state.telegramMode === "recover" || (!linked && state.telegramMode === "link")) ? '<div class="telegram-widget-panel"><div class="eyebrow">' + (state.telegramMode === "link" ? "ПРИВЯЗКА" : "ВОССТАНОВЛЕНИЕ") + '</div><h3>' + modeTitle + '</h3><p>' + modeDescription + '</p><div id="telegram-login-widget"><span class="muted">Проверяем настройки Telegram…</span></div>'
     + (state.telegramBusy ? '<p class="muted">Обрабатываем подтверждение…</p>' : "") + '</div>' : '')
     + (!state.telegramConfig || !state.telegramConfig.enabled ? '<div class="alert">Вход через Telegram пока не настроен на сервере. Нужны токен и username отдельного Telegram-бота HealthJournal.</div>' : "")
     + '</section><p class="muted account-footnote">Не очищайте данные браузера или приложения, пока не настроен способ восстановления. Telegram не является обязательной регистрацией.</p>';
@@ -598,7 +598,7 @@ async function mountTelegramWidget() {
         state.offlineQueue = [];
         persistLocalData();
         state.linkedIdentities = [{provider:"telegram"}];
-        state.telegramMode = "link";
+        state.telegramMode = "none";
         state.notice = recovered.history_import?.status === "imported" && recovered.history_import.imported > 0
           ? `Аккаунт восстановлен. Из Telegram-бота загружено записей: ${recovered.history_import.imported}.`
           : "Аккаунт восстановлен. Загружаем его дневник.";
@@ -614,6 +614,7 @@ async function mountTelegramWidget() {
             ? "Telegram привязан, но подключение к архиву измерений бота ещё не настроено на сервере."
             : result.status === "already_linked" ? "Этот Telegram уже привязан к аккаунту." : "Telegram успешно привязан.";
         state.linkedIdentities = [{provider:"telegram"}];
+        state.telegramMode = "none";
         if (result.history_import?.imported > 0) await syncAll();
       }
     } catch (error) {
