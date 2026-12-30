@@ -27,3 +27,8 @@
 #telegram-login-widget{display:flex;align-items:center;min-height:48px;margin-top:16px}
 .account-footnote{max-width:760px;line-height:1.6;margin-top:16px}
 @media(max-width:680px){.account-panel{padding:16px}.account-id{align-items:flex-start;flex-direction:column}.account-actions{flex-direction:column}.account-actions .button{width:100%}}
+
+.record-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.record-row .record-actions{margin:0 0 0 auto;padding:0;border:0;flex:none}
+.danger-text{color:var(--danger)}
+@media(max-width:760px){.record-row{flex-wrap:wrap}.record-row .record-actions{width:100%;justify-content:flex-end}.record-actions .text-button{padding:7px 5px;font-size:10px}}
