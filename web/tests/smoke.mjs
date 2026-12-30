@@ -131,6 +131,12 @@ try {
   await page.locator('#medication-form [name="name"]').fill("Test medicine");
   await page.locator('#medication-form button[type="submit"]').click();
   await page.getByText("Test medicine", { exact: true }).first().waitFor();
+  await page.evaluate(() => {
+    const values = ["Test medicine updated", "tablet", "mg", "daily"];
+    window.prompt = () => values.shift();
+  });
+  await page.locator('[data-action="edit-medication"]').first().click();
+  await page.getByText("Test medicine updated", { exact: true }).first().waitFor();
   await page.locator('#intake-form [name="dose"]').fill("10");
   await page.locator('#intake-form button[type="submit"]').click();
   await page.getByText("10", { exact: true }).first().waitFor();
@@ -142,6 +148,8 @@ try {
   await page.locator('[data-action="edit-entry"]').first().click();
   await page.getByText("12", { exact: true }).first().waitFor();
   await page.locator('[data-action="delete-entry"]').first().click();
+  await page.locator('[data-action="delete-medication"]').first().click();
+  assert.equal(store.size, 0);
 
   await context.setOffline(true);
   await page.locator('[data-page="pressure"]').first().click();
@@ -149,7 +157,7 @@ try {
   await page.locator('#pressure-form [name="diastolic"]').fill("85");
   await page.locator('#pressure-form button[type="submit"]').click();
   await page.getByText("130/85", { exact: false }).first().waitFor();
-  assert.equal(store.size, 1, "offline write must not reach the server immediately");
+  assert.equal(store.size, 0, "offline write must not reach the server immediately");
   await context.setOffline(false);
   await page.waitForFunction(() => document.body.innerText.includes("Данные синхронизированы"), { timeout: 10000 }).catch(() => {});
   await page.locator('[data-action="sync"]').click();
