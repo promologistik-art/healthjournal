@@ -21,7 +21,8 @@ const state = {
   linkedIdentities: [],
   telegramConfig: null,
   telegramMode: "link",
-  telegramBusy: false
+  telegramBusy: false,
+  offlineQueue: []
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -93,6 +94,44 @@ function saveSession(session) {
   state.session = session;
   localStorage.setItem(STORAGE.session, JSON.stringify(session));
 }
+function localKey(kind) { return `hj.web.${kind}.${state.session?.account_id || "unbound"}`; }
+function persistLocalData() {
+  if (!state.session?.account_id) return;
+  try {
+    localStorage.setItem(localKey("cache"), JSON.stringify({
+      sequence: state.sequence, measurements: state.measurements,
+      medications: state.medications, medicationEntries: state.medicationEntries
+    }));
+    localStorage.setItem(localKey("queue"), JSON.stringify(state.offlineQueue));
+  } catch { state.error = "Не удалось сохранить локальную копию. Освободите место в браузере."; }
+}
+function restoreLocalData() {
+  if (!state.session?.account_id) return;
+  try {
+    const data = JSON.parse(localStorage.getItem(localKey("cache")) || "null");
+    if (data) {
+      state.sequence = Number(data.sequence || 0);
+      state.measurements = data.measurements || [];
+      state.medications = data.medications || [];
+      state.medicationEntries = data.medicationEntries || [];
+    }
+    state.offlineQueue = JSON.parse(localStorage.getItem(localKey("queue")) || "[]");
+  } catch { state.error = "Локальный кэш не удалось прочитать. Данные не удалены."; }
+}
+function isNetworkError(error) {
+  return !navigator.onLine || error instanceof TypeError ||
+    /Failed to fetch|NetworkError|Load failed/i.test(error?.message || "");
+}
+function enqueueOffline(item) {
+  const idx = state.offlineQueue.findIndex(x => x.entity_type === item.entity_type && x.entity_id === item.entity_id);
+  if (idx >= 0 && state.offlineQueue[idx].operation === "push" && item.operation !== "delete") {
+    state.offlineQueue[idx].payload = item.payload;
+  } else if (idx >= 0 && state.offlineQueue[idx].operation === "push" && item.operation === "delete") {
+    state.offlineQueue.splice(idx, 1);
+  } else if (idx >= 0) state.offlineQueue[idx] = { ...state.offlineQueue[idx], ...item };
+  else state.offlineQueue.push(item);
+  persistLocalData();
+}
 
 async function refreshSession() {
   const session = state.session || JSON.parse(localStorage.getItem(STORAGE.session) || "null");
@@ -130,6 +169,7 @@ async function bootstrap() {
     state.session = saved;
     if (await refreshSession()) return;
   }
+  if (saved) return;
   const installation = getInstallation();
   const session = await rawRequest("accounts/anonymous", {
     method: "POST",
@@ -167,14 +207,18 @@ async function syncAll() {
     while (more) {
       const page = await api(`sync/pull?after_sequence=${cursor}&limit=200`);
       for (const change of page.changes || []) applyChange(change);
+      persistLocalData();
       cursor = page.next_sequence ?? cursor;
       more = Boolean(page.has_more);
       state.sequence = cursor;
     }
     await api("sync/ack", { method: "POST", body: JSON.stringify({ sequence: cursor }) });
-    state.notice = "Данные синхронизированы";
+    await flushOfflineQueue();
+    persistLocalData();
+    state.notice = state.offlineQueue.length ? `Ожидают отправки: ${state.offlineQueue.length}` : "Данные синхронизированы";
   } catch (error) {
-    state.error = `Не удалось синхронизировать данные: ${error.message}`;
+    persistLocalData();
+    state.error = isNetworkError(error) ? "Нет соединения. Локальные изменения сохранены и будут отправлены после восстановления связи." : `Не удалось синхронизировать данные: ${error.message}`;
   } finally {
     state.syncing = false;
     render();
@@ -182,6 +226,14 @@ async function syncAll() {
 }
 
 async function pushMutation(entityType, entityId, payload, operation = "upsert", baseRevision = null) {
+  const mutation = { operation_id: uuid(), entity_type: entityType, entity_id: entityId,
+    operation, base_revision: baseRevision, payload };
+  if (!navigator.onLine) {
+    applyLocalMutation(mutation);
+    enqueueOffline({ ...mutation, operation: "push" });
+    return;
+  }
+  try {
   const result = await api("sync/push", {
     method: "POST",
     body: JSON.stringify({
@@ -199,6 +251,47 @@ async function pushMutation(entityType, entityId, payload, operation = "upsert",
   if (status === "conflict") throw new Error("Обнаружен конфликт данных. Запись не перезаписана; обновите данные и повторите действие.");
   if (!["accepted", "duplicate"].includes(status)) throw new Error(`Сервер не принял запись (${status || "unknown"})`);
   await syncAll();
+  } catch (error) {
+    if (!isNetworkError(error)) throw error;
+    applyLocalMutation(mutation);
+    enqueueOffline({ ...mutation, operation: "push" });
+    state.notice = "Нет сети. Запись сохранена на устройстве.";
+  }
+}
+function applyLocalMutation(m) {
+  const list = m.entity_type === "measurement" ? state.measurements : m.entity_type === "medication" ? state.medications : state.medicationEntries;
+  const i = list.findIndex(x => x.id === m.entity_id);
+  if (m.operation === "delete") { if (i >= 0) list.splice(i,1); }
+  else {
+    const item = { ...m.payload, id: m.entity_id, revision: m.base_revision || 0 };
+    if (i >= 0) list[i] = item; else list.unshift(item);
+  }
+  persistLocalData();
+}
+async function flushOfflineQueue() {
+  if (!navigator.onLine) return;
+  for (const m of [...state.offlineQueue]) {
+    if (m.operation === "push") {
+      const r = await api("sync/push", { method: "POST", body: JSON.stringify({mutations:[{
+        operation_id:m.operation_id, entity_type:m.entity_type, entity_id:m.entity_id,
+        operation:m.base_revision === null ? "upsert" : m.operation, base_revision:m.base_revision, payload:m.payload
+      }]}) });
+      const status = r?.results?.[0]?.status;
+      if (status === "conflict") throw new Error("Конфликт синхронизации: локальная версия сохранена.");
+      if (!["accepted","duplicate"].includes(status)) throw new Error("Сервер не принял локальную запись.");
+    } else {
+      const path = m.entity_type === "measurement" ? `measurements/${m.entity_id}` : `medication-entries/${m.entity_id}`;
+      await api(`${path}?expected_revision=${m.base_revision}`, {
+        method: m.operation === "delete" ? "DELETE" : "PATCH",
+        ...(m.operation === "patch" ? {body:JSON.stringify(m.payload)} : {})
+      });
+    }
+    state.offlineQueue = state.offlineQueue.filter(x => x.operation_id !== m.operation_id);
+    persistLocalData();
+  }
+}
+function queuePatch(type,id,payload,revision,operation="patch") {
+  enqueueOffline({operation_id:uuid(),entity_type:type,entity_id:id,operation,base_revision:revision,payload});
 }
 
 function navItem(id, label, icon) {
@@ -291,7 +384,7 @@ function homePage() {
 
 function measurementCard(item) {
   const pressure = item.kind === "pressure";
-  return `<article class="history-card"><div class="history-top"><div class="record-symbol ${pressure ? "pressure" : "glucose"}">${pressure ? "♥" : "◉"}</div><span class="history-date">${formatDate(item.measured_at)}</span></div><div class="history-reading">${measurementLabel(item)}</div>${item.comment ? `<p class="history-comment">${escapeHtml(item.comment)}</p>` : ""}</article>`;
+  return `<article class="history-card"><div class="history-top"><div class="record-symbol ${pressure ? "pressure" : "glucose"}">${pressure ? "♥" : "◉"}</div><span class="history-date">${formatDate(item.measured_at)}</span></div><div class="history-reading">${measurementLabel(item)}</div>${item.comment ? `<p class="history-comment">${escapeHtml(item.comment)}</p>` : ""}<div class="record-actions"><button class="text-button" data-action="edit-measurement" data-id="${item.id}">Изменить</button><button class="text-button danger-text" data-action="delete-measurement" data-id="${item.id}">Удалить</button></div></article>`;
 }
 
 function pressurePage() {
@@ -367,9 +460,9 @@ function medicationsPage() {
       </section>
     </div>
     <div class="section-title section-gap"><div><h2>Мой список</h2><p>${meds.length} ${plural(meds.length,"препарат","препарата","препаратов")}</p></div></div>
-    <section class="panel record-list">${meds.length ? meds.map(m=>`<div class="record-row"><div class="record-symbol medication">✚</div><div class="record-main"><strong>${escapeHtml(m.name)}</strong><small>${escapeHtml([m.form,m.default_dose_unit].filter(Boolean).join(" · ") || "Без дополнительных сведений")}</small></div></div>`).join("") : emptyState("✚","Список пока пуст","Добавьте препарат в форме выше.")}</section>
+    <section class="panel record-list">${meds.length ? meds.map(m=>`<div class="record-row"><div class="record-symbol medication">✚</div><div class="record-main"><strong>${escapeHtml(m.name)}</strong><small>${escapeHtml([m.form,m.default_dose_unit].filter(Boolean).join(" · ") || "Без дополнительных сведений")}</small></div><div class="record-actions"><button class="text-button" data-action="edit-medication" data-id="${m.id}">Изменить</button><button class="text-button danger-text" data-action="delete-medication" data-id="${m.id}">Архивировать</button></div></div>`).join("") : emptyState("✚","Список пока пуст","Добавьте препарат в форме выше.")}</section>
     <div class="section-title section-gap"><div><h2>История приёма</h2><p>Последние записи</p></div></div>
-    <section class="panel record-list">${entries.length ? entries.map(e=>`<div class="record-row"><div class="record-symbol medication">✓</div><div class="record-main"><strong>${escapeHtml(e.medication_name_snapshot || "Препарат")}</strong><small>${formatDate(e.taken_at)}${e.comment ? " · "+escapeHtml(e.comment) : ""}</small></div><div class="record-value"><strong>${e.dose ? number(e.dose) : "—"}</strong><span>${escapeHtml(e.dose_unit || "")}</span></div></div>`).join("") : emptyState("✓","Приём ещё не записан","Сохранённые приёмы появятся здесь.")}</section>
+    <section class="panel record-list">${entries.length ? entries.map(e=>`<div class="record-row"><div class="record-symbol medication">✓</div><div class="record-main"><strong>${escapeHtml(e.medication_name_snapshot || "Препарат")}</strong><small>${formatDate(e.taken_at)}${e.comment ? " · "+escapeHtml(e.comment) : ""}</small></div><div class="record-value"><strong>${e.dose ? number(e.dose) : "—"}</strong><span>${escapeHtml(e.dose_unit || "")}</span></div><div class="record-actions"><button class="text-button" data-action="edit-entry" data-id="${e.id}">Изменить</button><button class="text-button danger-text" data-action="delete-entry" data-id="${e.id}">Удалить</button></div></div>`).join("") : emptyState("✓","Приём ещё не записан","Сохранённые приёмы появятся здесь.")}</section>
   `;
 }
 
@@ -483,6 +576,8 @@ async function mountTelegramWidget() {
         state.measurements = [];
         state.medications = [];
         state.medicationEntries = [];
+        state.offlineQueue = [];
+        persistLocalData();
         state.linkedIdentities = [{provider:"telegram"}];
         state.notice = "Аккаунт восстановлен. Загружаем его дневник.";
         await syncAll();
@@ -611,18 +706,83 @@ $("#app").addEventListener("click", async event => {
     render();
   } else if (action === "sync") {
     await syncAll();
+  } else if (action?.startsWith("delete-")) {
+    const type = action === "delete-measurement" ? "measurement" : action === "delete-entry" ? "medication_entry" : "medication";
+    const list = type === "measurement" ? state.measurements : type === "medication_entry" ? state.medicationEntries : state.medications;
+    const item = list.find(x => x.id === actionButton.dataset.id);
+    if (item && confirm("Удалить эту запись?")) {
+      try {
+        if (type === "medication") {
+          if (navigator.onLine) await api(`medications/${item.id}`, {method:"DELETE"});
+          else queuePatch(type,item.id,{},1,"delete");
+        } else if (Number(item.revision || 0) === 0) {
+          state.offlineQueue = state.offlineQueue.filter(x=>x.entity_id!==item.id);
+        } else if (navigator.onLine) {
+          const path = type === "measurement" ? `measurements/${item.id}` : `medication-entries/${item.id}`;
+          await api(`${path}?expected_revision=${item.revision}`,{method:"DELETE"});
+        } else queuePatch(type,item.id,{},item.revision,"delete");
+        list.splice(list.indexOf(item),1); persistLocalData(); state.notice = "Запись удалена";
+      } catch(error) { if (isNetworkError(error)) { list.splice(list.indexOf(item),1); queuePatch(type,item.id,{},item.revision,"delete"); state.notice="Удаление сохранено офлайн"; } else state.error=error.message; }
+      render();
+    }
+  } else if (action?.startsWith("edit-")) {
+    const type = action === "edit-measurement" ? "measurement" : action === "edit-entry" ? "medication_entry" : "medication";
+    const list = type === "measurement" ? state.measurements : type === "medication_entry" ? state.medicationEntries : state.medications;
+    const item = list.find(x=>x.id===actionButton.dataset.id);
+    if (item) {
+      try {
+        const ask=(label,value)=>prompt(label,value ?? "");
+        const payload={};
+        if(type==="measurement") {
+          const date=ask("Дата и время (ISO 8601)",item.measured_at); if(date===null)return;
+          payload.measured_at=new Date(date).toISOString();
+          const comment=ask("Комментарий",item.comment || ""); if(comment===null)return; payload.comment=comment || null;
+          if(item.kind==="pressure") {
+            const sys=ask("Систолическое давление",item.systolic); if(sys===null)return;
+            const dia=ask("Диастолическое давление",item.diastolic); if(dia===null)return;
+            const pulse=ask("Пульс (пусто — без значения)",item.pulse ?? ""); if(pulse===null)return;
+            payload.systolic=Number(sys);payload.diastolic=Number(dia);payload.pulse=pulse?Number(pulse):null;
+            if(payload.systolic<=payload.diastolic)throw new Error("Систолическое давление должно быть выше диастолического.");
+          } else {
+            const value=ask("Глюкоза",item.value); if(value===null)return;
+            payload.value=Number(value); payload.unit=item.unit; payload.measurement_context=item.measurement_context || null;
+          }
+        } else if(type==="medication_entry") {
+          const dose=ask("Доза",item.dose ?? ""); if(dose===null)return;
+          const comment=ask("Комментарий",item.comment || ""); if(comment===null)return;
+          payload.dose=dose?Number(dose):null;payload.comment=comment || null;
+        } else {
+          const name=ask("Название препарата",item.name); if(name===null)return;
+          const notes=ask("Комментарий",item.notes || ""); if(notes===null)return;
+          payload.name=name.trim();payload.notes=notes || null;
+        }
+        const revision=Number(item.revision || 1);
+        if(type==="medication") throw new Error("Редактирование карточки препарата пока не поддерживается API. Измените название после синхронизации через сервер.");
+        if(navigator.onLine) {
+          const path=type==="measurement"?`measurements/${item.id}`:`medication-entries/${item.id}`;
+          await api(`${path}?expected_revision=${revision}`,{method:"PATCH",body:JSON.stringify(payload)});
+        } else queuePatch(type,item.id,payload,revision);
+        Object.assign(item,payload,{revision:revision+(navigator.onLine?1:0)});persistLocalData();state.notice="Изменения сохранены";
+      } catch(error) { if(isNetworkError(error)){queuePatch(type,item.id,payload,Number(item.revision||1));Object.assign(item,payload);persistLocalData();state.notice="Изменения сохранены офлайн";}else state.error=error.message; }
+      render();
+    }
   } else if (action === "dismiss") {
     state.error = ""; state.notice = ""; render();
   }
 });
 $("#app").addEventListener("submit", handleSubmit);
+window.addEventListener("online", () => syncAll());
+window.addEventListener("offline", () => { state.notice = "Нет сети. Изменения будут сохранены локально."; render(); });
 
 async function start() {
   render();
   try {
     if (!window.crypto?.randomUUID || !window.crypto?.getRandomValues) throw new Error("Для безопасного подключения нужен современный браузер и защищённое HTTPS-соединение.");
     await bootstrap();
-    await syncAll();
+    restoreLocalData();
+    render();
+    if (navigator.onLine) await syncAll();
+    else state.notice = "Офлайн-режим: отображаются сохранённые записи.";
     if ("serviceWorker" in navigator && location.protocol === "https:") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
