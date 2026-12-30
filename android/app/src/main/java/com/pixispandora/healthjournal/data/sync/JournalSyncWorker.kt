@@ -16,6 +16,7 @@ import com.pixispandora.healthjournal.data.remote.SyncMutation
 import com.pixispandora.healthjournal.data.remote.SyncPushRequest
 import org.json.JSONObject
 import java.time.Instant
+import kotlinx.coroutines.sync.withLock
 
 class JournalSyncWorker(
     appContext: Context,
@@ -23,7 +24,7 @@ class JournalSyncWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         if (BuildConfig.API_BASE_URL.isBlank()) return Result.success()
-        return runCatching { synchronize() }.fold(
+        return runCatching { SyncLock.mutex.withLock { synchronize() } }.fold(
             onSuccess = { if (it) Result.success() else Result.retry() },
             onFailure = { Result.retry() },
         )
