@@ -566,6 +566,9 @@ async function mountTelegramWidget() {
     };
     try {
       if (state.telegramMode === "recover") {
+        if (!navigator.onLine) throw new Error("Для восстановления аккаунта нужно подключение к интернету.");
+        if (state.offlineQueue.length) throw new Error("Сначала синхронизируйте ожидающие изменения текущего аккаунта. Они не будут удалены или перенесены автоматически.");
+        if (state.syncing) throw new Error("Дождитесь завершения текущей синхронизации.");
         const installation = createInstallationIdentity();
         const recovered = await rawRequest("identities/telegram/recover", {
           method: "POST",
