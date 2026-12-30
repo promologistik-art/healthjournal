@@ -159,7 +159,7 @@ try {
   await page.getByText("130/85", { exact: false }).first().waitFor();
   assert.equal(store.size, 0, "offline write must not reach the server immediately");
   await context.setOffline(false);
-  await page.waitForFunction(() => document.body.innerText.includes("Данные синхронизированы"), { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => document.body.innerText.includes("Данные синхронизированы"), null, { timeout: 10000 }).catch(() => {});
   await page.locator('[data-action="sync"]').click();
   await page.waitForFunction(() => document.body.innerText.includes("0 в очереди"), { timeout: 10000 });
   assert.equal([...store.values()].filter(x => x.kind === "pressure").length, 1);
