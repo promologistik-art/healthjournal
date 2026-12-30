@@ -99,19 +99,8 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 1200
           script: |
-            set -e
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
             adb shell monkey -p com.pixispandora.healthjournal 1
-            for attempt in $(seq 1 30); do
-              if adb shell pidof com.pixispandora.healthjournal | grep -q '[0-9]'; then
-                echo "HealthJournal process is running."
-                exit 0
-              fi
-              sleep 2
-            done
-            echo "HealthJournal process did not remain alive after launch. Recent Android logs:"
-            adb logcat -d -t 2000
-            echo "Activity state:"
-            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
-            exit 1
+            sleep 10
+            adb shell pidof com.pixispandora.healthjournal || { echo "HealthJournal process did not remain alive after launch. Recent Android logs:"; adb logcat -d -t 2000; echo "Activity state:"; adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true; exit 1; }
