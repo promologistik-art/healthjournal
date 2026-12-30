@@ -57,3 +57,10 @@ class MedicationEntryPatch(BaseModel):
     dose: Decimal | None = Field(default=None, gt=0)
     dose_unit: str | None = Field(default=None, max_length=40)
     comment: str | None = Field(default=None, max_length=4000)
+
+
+class MedicationPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    form: str | None = Field(default=None, max_length=100)
+    default_dose_unit: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=2000)
