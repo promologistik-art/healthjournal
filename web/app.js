@@ -103,7 +103,9 @@ async function api(path, options = {}, retry = true) {
   try {
     return await rawRequest(path, { ...options, headers });
   } catch (error) {
-    if (retry && /HTTP 401/.test(error.message) && await refreshSession()) {
+    if (retry && /HTTP 401/.test(error.message)) {
+      if (await refreshSession()) return api(path, options, false);
+      await bootstrap();
       return api(path, options, false);
     }
     throw error;
@@ -272,7 +274,7 @@ function homePage() {
     </div>
     <div class="section-title section-gap"><div><h2>Недавняя активность</h2><p>История измерений</p></div><button class="text-button" data-page="reports">Вся история →</button></div>
     <section class="panel record-list">${recent.length ? recent.map(recentRow).join("") : emptyState("⌁","Записей пока нет","Добавьте первое измерение — здесь появится ваша история.")}</section>
-    <div class="privacy-note"><span>⌑</span><div><strong>Ваши данные принадлежат вам</strong><p>Записи доступны только в вашем аккаунте HealthJournal. Приложение не ставит диагнозы и не заменяет врача.</p></div></div>
+    <div class="privacy-note"><span>⌑</span><div><strong>Профиль этого браузера</strong><p>Пока веб-клиент и Android используют разные анонимные профили. Общая история появится после подключения привязки аккаунта. Приложение не ставит диагнозы и не заменяет врача.</p></div></div>
   `;
 }
 
