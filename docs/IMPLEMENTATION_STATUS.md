@@ -16,6 +16,15 @@
 - [x] Period filters (7/30/90 days/all), CSV, native multi-page PDF and XLSX export.
 - [x] HealthJournal launcher icon.
 
+### Web / PWA
+- [x] Responsive premium dark/light interface with theme persistence.
+- [x] Anonymous browser profile and Telegram Login Widget linking/recovery using `@pressureJournal_bot` configuration; bot token remains a server secret.
+- [x] Measurement create, edit and delete for pressure and glucose, with revision checks.
+- [x] Medication catalog create, edit and archive; medication intake create, edit and delete.
+- [x] Account-scoped local cache and offline mutation queue; offline creates, edits and deletes replay when connectivity returns.
+- [x] Conflict-safe replay: failed revision checks retain queued changes instead of silently discarding them.
+- [x] PWA shell caching and browser smoke coverage for desktop, mobile, CRUD and offline queue replay.
+
 ### Backend and database
 - [x] FastAPI anonymous account/session lifecycle with installation proof.
 - [x] Account-scoped pressure/glucose and medication catalog/intake endpoints.
@@ -41,7 +50,7 @@
 - [ ] Configure a dedicated API hostname, TLS and production secrets; deploy only after explicit approval.
 - [ ] Build an Android package with that API URL and test real sync on two devices.
 - [ ] Verify conflict resolution on-device for pressure, glucose and medication entries.
-- [ ] Phone recovery and Android UI/deep-link flow for Telegram linking/recovery. Backend endpoints and Android API/session methods are implemented, but no browser callback page or in-app flow is connected yet. The notification dispatcher still needs a dedicated HealthJournal bot token and linked identities.
+- [ ] Configure the dedicated Telegram bot token as a server secret and register `journal.pixispandora.xyz` in BotFather. The Web/PWA linking and recovery UI is implemented; Android recovery UI and physical-device verification remain separate tasks.
 - [ ] Mentor UI remains outside the initial MVP.
 - [ ] Refine report presentation and verify generated exports on physical Android devices; CSV, PDF and XLSX generation are implemented.
 - [ ] Configure release keystore/signing, finalize the RuStore listing and privacy policy placeholders, capture real screenshots; submit only after separate approval.
