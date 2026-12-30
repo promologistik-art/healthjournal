@@ -367,6 +367,8 @@ function reportsPage() {
   const items = state.measurements.filter(item=>new Date(item.measured_at).getTime() >= since).sort((a,b)=>sortNewest(a,b,"measured_at"));
   const pressures = items.filter(item=>item.kind==="pressure");
   const glucoses = items.filter(item=>item.kind==="glucose");
+  const glucoseUnit = glucoses[0]?.unit;
+  const comparableGlucoses = glucoseUnit ? glucoses.filter(item=>item.unit===glucoseUnit) : [];
   const avg = (values, key) => values.length ? number((values.reduce((sum,item)=>sum+Number(item[key]),0)/values.length).toFixed(1)) : "—";
   const bars = (values, key) => {
     const recent = values.slice().sort((a,b)=>new Date(a.measured_at)-new Date(b.measured_at)).slice(-14);
@@ -387,11 +389,11 @@ function reportsPage() {
       ${metricCard("Измерения давления",String(pressures.length),"записей","♥","mint","За выбранный период")}
       ${metricCard("Среднее систолическое",avg(pressures,"systolic"),"мм рт. ст.","↗","mint","Только арифметическая сводка")}
       ${metricCard("Измерения глюкозы",String(glucoses.length),"записей","◉","violet","За выбранный период")}
-      ${metricCard("Средняя глюкоза",avg(glucoses,"value"),glucoses[0]?.unit==="mg_dl"?"мг/дл":"ммоль/л","⌁","Единицы как в последней записи")}
+      ${metricCard("Средняя глюкоза",avg(comparableGlucoses,"value"),glucoseUnit==="mg_dl"?"мг/дл":"ммоль/л","⌁",glucoseUnit ? `Из ${comparableGlucoses.length} записей в одинаковых единицах` : "Нет измерений")}
     </div>
     <div class="charts-grid">
       <section class="panel chart-panel"><div class="panel-heading"><div><h2>Систолическое давление</h2><p>Значения по датам, без медицинской оценки</p></div><span class="form-badge mint">♥</span></div>${bars(pressures,"systolic")}</section>
-      <section class="panel chart-panel"><div class="panel-heading"><div><h2>Глюкоза</h2><p>Значения по датам, без медицинской оценки</p></div><span class="form-badge violet">◉</span></div>${bars(glucoses,"value")}</section>
+      <section class="panel chart-panel"><div class="panel-heading"><div><h2>Глюкоза</h2><p>Значения по датам, без медицинской оценки</p></div><span class="form-badge violet">◉</span></div>${bars(comparableGlucoses,"value")}</section>
     </div>
     <p class="muted report-disclaimer">Средние значения являются простой математической сводкой и не являются медицинским заключением.</p>
   `;
