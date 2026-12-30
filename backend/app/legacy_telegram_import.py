@@ -54,6 +54,7 @@ async def import_telegram_history(
     imported = 0
     skipped = 0
     async with db.transaction():
+        await db.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", str(account_id))
         for source_table, rows in (("pressure", pressure_rows), ("glucose", glucose_rows)):
             for row in rows:
                 source_id = int(row["id"])
@@ -65,6 +66,19 @@ async def import_telegram_history(
                 if exists:
                     skipped += 1
                     continue
+
+                if source_table == "pressure":
+                    systolic, diastolic, pulse = row["systolic"], row["diastolic"], row["pulse"]
+                    if (systolic is None or diastolic is None or systolic <= diastolic
+                            or not 40 <= systolic <= 300 or not 20 <= diastolic <= 200
+                            or (pulse is not None and not 20 <= pulse <= 250)):
+                        skipped += 1
+                        continue
+                else:
+                    glucose_value = row["glucose_value"]
+                    if glucose_value is None or not 0 < glucose_value <= 2000:
+                        skipped += 1
+                        continue
 
                 measurement_id = uuid5(
                     NAMESPACE_URL,
@@ -85,13 +99,13 @@ async def import_telegram_history(
                     await db.execute(
                         "INSERT INTO pressure_details(measurement_id,systolic,diastolic,pulse) "
                         "VALUES($1,$2,$3,$4) ON CONFLICT (measurement_id) DO NOTHING",
-                        measurement_id, row["systolic"], row["diastolic"], row["pulse"],
+                        measurement_id, systolic, diastolic, pulse,
                     )
                 else:
                     await db.execute(
                         "INSERT INTO glucose_details(measurement_id,value,unit,measurement_context) "
                         "VALUES($1,$2,'mmol_l',NULL) ON CONFLICT (measurement_id) DO NOTHING",
-                        measurement_id, row["glucose_value"],
+                        measurement_id, glucose_value,
                     )
 
                 sequence = await db.fetchval(
