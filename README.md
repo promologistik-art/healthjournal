@@ -1,13 +1,14 @@
 # HealthJournal
 
-Offline-first Android health journal with optional cloud synchronization.
+HealthJournal is a personal health journal with Android and Web/PWA clients backed by one FastAPI service and PostgreSQL database.
 
 ## Project structure
 
 - `android/` — Kotlin, Jetpack Compose, Room, Retrofit and WorkManager.
+- `web/` — responsive browser client and installable PWA shell.
 - `backend/` — FastAPI service and Docker image.
 - `database/migrations/` — checksum-verified PostgreSQL migrations.
-- `deploy/` — reverse-proxy template.
+- `deploy/` — Nginx reverse-proxy template for the web app and API on one hostname.
 - `docs/` — architecture, implementation status and deployment notes.
 
 ## Local API stack
@@ -27,16 +28,21 @@ Offline-first Android health journal with optional cloud synchronization.
    curl http://127.0.0.1:8000/v1/health/ready
    ```
 
-The Compose stack binds PostgreSQL and the API to loopback only. For remote mobile access,
-configure a dedicated hostname and TLS reverse proxy using
-`deploy/nginx-healthjournal.conf`. Do not expose PostgreSQL publicly.
+The Compose stack binds PostgreSQL and the API to loopback only. Never expose PostgreSQL publicly.
 
-The optional mentor notification dispatcher runs only with the `notifications` profile:
-set `HEALTHJOURNAL_TELEGRAM_BOT_TOKEN` to a **dedicated HealthJournal bot** token, then run
-`docker compose --profile notifications up -d notification-worker`. Never reuse the production
-bot token. Telegram identities must be verified and linked to accounts before notifications can
-be delivered. The backend verifies Telegram Login Widget signatures, but the Android UI/deep-link
-flow for linking an identity is not yet included.
+## Web / PWA
+
+The browser client is a static application in `web/`. It calls the API through the same-origin `/v1/` path; Nginx serves the client and proxies API requests to `127.0.0.1:8000`.
+
+For local static preview:
+
+```bash
+python3 -m http.server 4173 --directory web
+```
+
+A working API requires a local reverse proxy to a non-production backend. Deployment instructions are in `web/README.md` and `deploy/nginx-healthjournal.conf`.
+
+The PWA service worker caches only the application shell. Offline write-queue support is not yet implemented. The first browser session creates its own anonymous account. Cross-client Android/Web account recovery requires the Telegram identity-linking flow to be configured and exposed in the clients; until then, browser and Android profiles remain separate.
 
 ## Android builds
 
@@ -55,16 +61,11 @@ gradle -p android :app:bundleRelease
 Configure the API URL at build time:
 
 ```bash
-gradle -p android :app:assembleDebug -PHEALTHJOURNAL_API_BASE_URL=https://api.example.com/v1/
+gradle -p android :app:assembleDebug -PHEALTHJOURNAL_API_BASE_URL=https://journal.pixispandora.xyz/v1/
 ```
 
-A release AAB built without a release keystore is unsigned and cannot be submitted to RuStore.
-To sign locally or in a protected CI environment, provide all four environment variables:
-`HEALTHJOURNAL_KEYSTORE_FILE`, `HEALTHJOURNAL_KEYSTORE_PASSWORD`,
-`HEALTHJOURNAL_KEY_ALIAS` and `HEALTHJOURNAL_KEY_PASSWORD`. The keystore and passwords
-must remain outside Git; no signing credentials are stored in this repository.
+A release AAB built without a release keystore is unsigned and cannot be submitted to RuStore. To sign locally or in a protected CI environment, provide `HEALTHJOURNAL_KEYSTORE_FILE`, `HEALTHJOURNAL_KEYSTORE_PASSWORD`, `HEALTHJOURNAL_KEY_ALIAS` and `HEALTHJOURNAL_KEY_PASSWORD`. Keep the keystore and passwords outside Git.
 
 ## Product boundaries
 
-The Telegram bot repository `promologistik-art/pressure` is a read-only product reference.
-Its production bot and database are independent and are not modified by HealthJournal work.
+The Telegram bot repository `promologistik-art/pressure` is a read-only product reference. Its production bot and database are independent and are not modified by HealthJournal work.

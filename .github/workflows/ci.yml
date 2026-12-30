@@ -48,6 +48,20 @@ jobs:
         working-directory: .
         run: cp .env.example .env && docker compose config --quiet
 
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate web JavaScript
+        run: node --check web/app.js
+      - name: Validate web manifest
+        run: node -e "JSON.parse(require('fs').readFileSync('web/manifest.webmanifest','utf8'))"
+      - name: Validate web shell files
+        run: test -s web/index.html && test -s web/app.css && test -s web/sw.js
+
   android:
     runs-on: ubuntu-latest
     steps:
