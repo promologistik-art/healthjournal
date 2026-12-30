@@ -50,6 +50,22 @@ class InstallationCredentials(context: Context) {
         return InstallationIdentity(id, secret)
     }
 
+    fun createNewInstallationIdentity(): InstallationIdentity {
+        val id = UUID.randomUUID().toString()
+        val randomSecret = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val secret = Base64.encodeToString(randomSecret, Base64.NO_WRAP)
+        randomSecret.fill(0)
+        return InstallationIdentity(id, secret)
+    }
+
+    @Synchronized
+    fun saveInstallationIdentity(identity: InstallationIdentity) {
+        check(preferences.edit()
+            .putString("installation_id", identity.installationId)
+            .putString("installation_secret", encrypt(identity.installationSecret))
+            .commit()) { "Unable to persist installation credentials" }
+    }
+
     @Synchronized
     fun saveSession(session: StoredSession) {
         val json = JSONObject().apply {

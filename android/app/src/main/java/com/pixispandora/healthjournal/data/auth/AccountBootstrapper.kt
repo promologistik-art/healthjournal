@@ -43,8 +43,8 @@ class AccountBootstrapper(context: Context, private val api: HealthJournalApi) {
 
     suspend fun recoverWithTelegram(loginData: TelegramLoginData): StoredSession =
         withContext(Dispatchers.IO) {
-            val installation = credentials.loadOrCreateInstallationIdentity()
-            api.recoverTelegramAccount(
+            val installation = credentials.createNewInstallationIdentity()
+            val recovered = api.recoverTelegramAccount(
                 TelegramRecoveryRequest(
                     id = loginData.id,
                     firstName = loginData.firstName,
@@ -57,7 +57,9 @@ class AccountBootstrapper(context: Context, private val api: HealthJournalApi) {
                     installationSecret = installation.installationSecret,
                     deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".take(120),
                 )
-            ).toStoredSession().also(credentials::saveSession)
+            )
+            credentials.saveInstallationIdentity(installation)
+            recovered.toStoredSession().also(credentials::saveSession)
         }
 
     private fun com.pixispandora.healthjournal.data.remote.SessionResponse.toStoredSession() =
