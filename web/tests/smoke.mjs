@@ -164,7 +164,8 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes("0 в очереди"), { timeout: 10000 });
   assert.equal([...store.values()].filter(x => x.kind === "pressure").length, 1);
 
-  const mobile = await context.newPage({ viewport: { width: 390, height: 844 } });
+  const mobile = await context.newPage();
+  await mobile.setViewportSize({ width: 390, height: 844 });
   await mobile.goto(`http://127.0.0.1:${address.port}/`);
   await mobile.locator(".mobile-nav").waitFor();
   const dimensions = await mobile.evaluate(() => ({
