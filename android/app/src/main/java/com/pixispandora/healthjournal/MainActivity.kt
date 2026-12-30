@@ -237,6 +237,15 @@ private fun AccountScreen(accountStatus: String, onStatusChange: (String) -> Uni
         )
     }
 
+    if (loading) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Обработка аккаунта") },
+            text = { Text("Дождитесь завершения операции. Не закрывайте приложение.") },
+            confirmButton = {},
+        )
+    }
+
     if (showLogin && config?.botUsername != null && bootstrapper != null) {
         TelegramLoginDialog(
             botUsername = config!!.botUsername!!,
