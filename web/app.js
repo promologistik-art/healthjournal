@@ -215,7 +215,7 @@ function shell(content) {
       <main class="main-area">
         <header class="topbar">
           <div class="mobile-brand"><div class="brand-mark">H</div><strong>HealthJournal</strong></div>
-          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : "Данные обновлены"}</span><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
+          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : "Данные обновлены"}</span><button class="icon-button mobile-theme" title="Сменить тему" data-action="theme">${state.theme === "dark" ? "☼" : "◐"}</button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
         </header>
         <section class="page-content">
           ${state.error ? `<div class="alert error">${escapeHtml(state.error)}<button data-action="dismiss">×</button></div>` : ""}
