@@ -373,7 +373,7 @@ function reportsPage() {
     if (!recent.length) return emptyState("⌁","Нет данных за период","Добавьте измерения, чтобы увидеть динамику.");
     const nums = recent.map(item=>Number(item[key]));
     const min = Math.min(...nums), max = Math.max(...nums), range = Math.max(1,max-min);
-    return `<div class="chart-bars">${recent.map((item,index)=>`<div class="bar-wrap" title="${formatDate(item.measured_at)} · ${number(item[key])}"><div class="bar" style="height:${24+((nums[index]-min)/range)*76}%"></div><small>${formatDay(item.measured_at)}</small></div>`).join("")}</div>`;
+    return `<div class="chart-bars">${recent.map((item,index)=>`<div class="bar-wrap" title="${formatDate(item.measured_at)} · ${number(item[key])}"><div class="bar h-${Math.max(20,Math.min(100,Math.round((24+((nums[index]-min)/range)*76)/10)*10))}"></div><small>${formatDay(item.measured_at)}</small></div>`).join("")}</div>`;
   };
   return `
     ${pageHeading("АНАЛИТИКА","Отчёты и динамика","Сводка записей за выбранный период.")}
