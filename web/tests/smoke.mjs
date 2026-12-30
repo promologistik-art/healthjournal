@@ -147,13 +147,13 @@ try {
   await page.locator('[data-page="medications"]').first().click();
   await page.locator('#medication-form [name="name"]').fill("Test medicine");
   await page.locator('#medication-form button[type="submit"]').click();
-  await page.getByText("Test medicine", { exact: true }).first().waitFor();
+  await page.locator(".record-list .record-main strong").filter({ hasText: "Test medicine" }).first().waitFor();
   await page.evaluate(() => {
     const values = ["Test medicine updated", "tablet", "mg", "daily"];
     window.prompt = () => values.shift();
   });
   await page.locator('[data-action="edit-medication"]').first().click();
-  await page.getByText("Test medicine updated", { exact: true }).first().waitFor();
+  await page.locator(".record-list .record-main strong").filter({ hasText: "Test medicine updated" }).first().waitFor();
   await page.locator('#intake-form [name="dose"]').fill("10");
   await page.locator('#intake-form button[type="submit"]').click();
   await page.getByText("10", { exact: true }).first().waitFor();
