@@ -1,16 +1,15 @@
 import hashlib
-import logging
 import hmac
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
-from app.legacy_telegram_import import import_telegram_history
-
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.legacy_telegram_import import import_telegram_history
 from app.config import get_settings
 from app.db import get_connection
 from app.dependencies import current_account
@@ -111,7 +110,7 @@ async def link_telegram_identity(
         )
     except asyncpg.UniqueViolationError as exc:
         raise HTTPException(409, "Telegram identity is already linked") from exc
-    imported = await import_telegram_history(db, account_id, int(provider_user_id))
+    imported = await _safe_import_history(db, account_id, int(provider_user_id))
     return {"provider": "telegram", "status": "linked", "history_import": imported}
 
 
