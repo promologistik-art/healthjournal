@@ -317,14 +317,14 @@ function shell(content) {
           ${navItem("reports", "Отчёты", "▤")}
         </nav>
         <div class="sidebar-bottom"><button class="theme-button account-nav-button" data-page="account"><span>◎</span>Аккаунт и восстановление</button>
-          <div class="sync-card"><span class="status-dot ${state.syncing ? "busy" : "ok"}"></span><div><strong>${state.syncing ? "Синхронизация…" : "Облачная синхронизация"}</strong><small>${state.session ? "Профиль подключён" : "Подключение…"}</small></div></div>
+          <div class="sync-card"><span class="status-dot ${state.syncing ? "busy" : "ok"}"></span><div><strong>${state.syncing ? "Синхронизация…" : "Облачная синхронизация"}</strong><small>${navigator.onLine ? "Онлайн" : "Офлайн"} · ${state.offlineQueue.length} в очереди</small></div></div>
           <button class="theme-button" data-action="theme"><span>${state.theme === "dark" ? "☼" : "◐"}</span>${state.theme === "dark" ? "Светлая тема" : "Тёмная тема"}</button>
         </div>
       </aside>
       <main class="main-area">
         <header class="topbar">
           <div class="mobile-brand"><div class="brand-mark">H</div><strong>HealthJournal</strong></div>
-          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : "Данные обновлены"}</span><button class="icon-button mobile-theme" title="Сменить тему" data-action="theme">${state.theme === "dark" ? "☼" : "◐"}</button><button class="icon-button" title="Аккаунт" data-page="account">◎</button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
+          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="icon-button mobile-theme" title="Сменить тему" data-action="theme">${state.theme === "dark" ? "☼" : "◐"}</button><button class="icon-button" title="Аккаунт" data-page="account">◎</button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
         </header>
         <section class="page-content">
           ${state.error ? `<div class="alert error">${escapeHtml(state.error)}<button data-action="dismiss">×</button></div>` : ""}
