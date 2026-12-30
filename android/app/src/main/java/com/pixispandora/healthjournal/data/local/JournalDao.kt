@@ -7,6 +7,12 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
+data class AccountSwitchBlockers(
+    val pendingOperations: Int,
+    val syncConflicts: Int,
+    val unsyncedRecords: Int,
+)
+
 @Dao
 interface JournalDao {
     @Query("SELECT * FROM measurements WHERE deleted = 0 ORDER BY measuredAt DESC")
@@ -62,6 +68,40 @@ interface JournalDao {
 
     @Query("SELECT * FROM pending_operations ORDER BY createdAt, CASE entityType WHEN 'medication' THEN 0 ELSE 1 END")
     suspend fun pendingOperations(): List<PendingOperationEntity>
+
+    @Query(
+        "SELECT " +
+            "(SELECT COUNT(*) FROM pending_operations) AS pendingOperations, " +
+            "(SELECT COUNT(*) FROM sync_conflicts) AS syncConflicts, " +
+            "((SELECT COUNT(*) FROM measurements WHERE syncState != 'synced') + " +
+            "(SELECT COUNT(*) FROM medications WHERE syncState != 'synced') + " +
+            "(SELECT COUNT(*) FROM medication_entries WHERE syncState != 'synced')) AS unsyncedRecords"
+    )
+    suspend fun accountSwitchBlockers(): AccountSwitchBlockers
+
+    @Query("DELETE FROM measurements")
+    suspend fun clearMeasurements()
+
+    @Query("DELETE FROM medications")
+    suspend fun clearMedications()
+
+    @Query("DELETE FROM medication_entries")
+    suspend fun clearMedicationEntries()
+
+    @Query("DELETE FROM pending_operations")
+    suspend fun clearPendingOperations()
+
+    @Query("DELETE FROM sync_conflicts")
+    suspend fun clearSyncConflicts()
+
+    @Transaction
+    suspend fun clearForAccountSwitch() {
+        clearMeasurements()
+        clearMedications()
+        clearMedicationEntries()
+        clearPendingOperations()
+        clearSyncConflicts()
+    }
 
     @Query("SELECT EXISTS(SELECT 1 FROM pending_operations WHERE entityId = :entityId)")
     suspend fun hasPendingOperation(entityId: String): Boolean
