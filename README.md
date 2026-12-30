@@ -68,4 +68,6 @@ A release AAB built without a release keystore is unsigned and cannot be submitt
 
 ## Product boundaries
 
+Telegram account recovery uses a dedicated HealthJournal bot. Set both `HEALTHJOURNAL_TELEGRAM_BOT_TOKEN` and `HEALTHJOURNAL_TELEGRAM_BOT_USERNAME` on the API server after creating/configuring that bot with BotFather and authorizing the `journal.pixispandora.xyz` domain. Do not reuse the token of the independent pressure bot.
+
 The Telegram bot repository `promologistik-art/pressure` is a read-only product reference. Its production bot and database are independent and are not modified by HealthJournal work.

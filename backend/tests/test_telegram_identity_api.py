@@ -181,3 +181,22 @@ def test_unlinked_telegram_identity_cannot_recover_an_account(monkeypatch) -> No
             assert response.status_code == 404
     finally:
         get_settings.cache_clear()
+
+
+def test_telegram_login_config_requires_dedicated_bot_credentials(monkeypatch) -> None:
+    monkeypatch.setenv("HEALTHJOURNAL_TELEGRAM_BOT_TOKEN", "123456:test-healthjournal-bot-token")
+    monkeypatch.setenv("HEALTHJOURNAL_TELEGRAM_BOT_USERNAME", "@healthjournal_test_bot")
+    get_settings.cache_clear()
+    try:
+        with TestClient(app) as client:
+            enabled = client.get("/v1/identities/telegram/config")
+            assert enabled.status_code == 200
+            assert enabled.json() == {"enabled": True, "bot_username": "healthjournal_test_bot"}
+
+            monkeypatch.delenv("HEALTHJOURNAL_TELEGRAM_BOT_USERNAME")
+            get_settings.cache_clear()
+            disabled = client.get("/v1/identities/telegram/config")
+            assert disabled.status_code == 200
+            assert disabled.json() == {"enabled": False, "bot_username": None}
+    finally:
+        get_settings.cache_clear()

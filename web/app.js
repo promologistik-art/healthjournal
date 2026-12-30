@@ -17,7 +17,11 @@ const state = {
   syncing: false,
   error: "",
   notice: "",
-  period: 30
+  period: 30,
+  linkedIdentities: [],
+  telegramConfig: null,
+  telegramMode: "link",
+  telegramBusy: false
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -49,14 +53,23 @@ function randomSecret() {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function createInstallationIdentity() {
+  return { installation_id: uuid(), installation_secret: randomSecret() };
+}
+
+function saveInstallationIdentity(identity) {
+  localStorage.setItem(STORAGE.installationId, identity.installation_id);
+  localStorage.setItem(STORAGE.installationSecret, identity.installation_secret);
+}
+
 function getInstallation() {
   let installationId = localStorage.getItem(STORAGE.installationId);
   let installationSecret = localStorage.getItem(STORAGE.installationSecret);
   if (!installationId || !installationSecret) {
-    installationId = uuid();
-    installationSecret = randomSecret();
-    localStorage.setItem(STORAGE.installationId, installationId);
-    localStorage.setItem(STORAGE.installationSecret, installationSecret);
+    const identity = createInstallationIdentity();
+    saveInstallationIdentity(identity);
+    installationId = identity.installation_id;
+    installationSecret = identity.installation_secret;
   }
   return { installation_id: installationId, installation_secret: installationSecret };
 }
@@ -207,7 +220,7 @@ function shell(content) {
           ${navItem("medications", "Медикаменты", "✚")}
           ${navItem("reports", "Отчёты", "▤")}
         </nav>
-        <div class="sidebar-bottom">
+        <div class="sidebar-bottom"><button class="theme-button account-nav-button" data-page="account"><span>◎</span>Аккаунт и восстановление</button>
           <div class="sync-card"><span class="status-dot ${state.syncing ? "busy" : "ok"}"></span><div><strong>${state.syncing ? "Синхронизация…" : "Облачная синхронизация"}</strong><small>${state.session ? "Профиль подключён" : "Подключение…"}</small></div></div>
           <button class="theme-button" data-action="theme"><span>${state.theme === "dark" ? "☼" : "◐"}</span>${state.theme === "dark" ? "Светлая тема" : "Тёмная тема"}</button>
         </div>
@@ -215,7 +228,7 @@ function shell(content) {
       <main class="main-area">
         <header class="topbar">
           <div class="mobile-brand"><div class="brand-mark">H</div><strong>HealthJournal</strong></div>
-          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : "Данные обновлены"}</span><button class="icon-button mobile-theme" title="Сменить тему" data-action="theme">${state.theme === "dark" ? "☼" : "◐"}</button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
+          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : "Данные обновлены"}</span><button class="icon-button mobile-theme" title="Сменить тему" data-action="theme">${state.theme === "dark" ? "☼" : "◐"}</button><button class="icon-button" title="Аккаунт" data-page="account">◎</button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
         </header>
         <section class="page-content">
           ${state.error ? `<div class="alert error">${escapeHtml(state.error)}<button data-action="dismiss">×</button></div>` : ""}
@@ -397,6 +410,107 @@ function reportsPage() {
   `;
 }
 
+
+async function loadAccountSettings() {
+  const results = await Promise.all([api("identities"), api("identities/telegram/config")]);
+  state.linkedIdentities = results[0].items || [];
+  state.telegramConfig = results[1];
+}
+
+function accountPage() {
+  const linked = state.linkedIdentities.some(item => item.provider === "telegram");
+  const modeTitle = state.telegramMode === "link" ? "Подтвердите свой Telegram" : "Войдите через привязанный Telegram";
+  const modeDescription = state.telegramMode === "link"
+    ? "Будет привязан именно тот Telegram, который вы подтвердите. Если он уже связан с другим аккаунтом, данные не будут объединены автоматически."
+    : "Будет открыт аккаунт, ранее привязанный к этому Telegram. Профиль браузера переключится на восстановленный аккаунт.";
+  return pageHeading("БЕЗОПАСНОСТЬ И ДОСТУП", "Ваш аккаунт", "Привяжите Telegram, чтобы восстановить дневник на другом устройстве.")
+    + '<section class="panel account-panel"><div class="panel-heading"><div><h2>Профиль HealthJournal</h2><p>Идентификатор вашего облачного аккаунта</p></div><span class="form-badge mint">◎ Аккаунт</span></div>'
+    + '<div class="account-id"><span>Account ID</span><code>' + escapeHtml(state.session && state.session.account_id || "—") + '</code></div>'
+    + '<div class="account-status ' + (linked ? "is-linked" : "") + '"><span class="status-dot ' + (linked ? "ok" : "busy") + '"></span><div><strong>' + (linked ? "Telegram привязан" : "Telegram не привязан") + '</strong><p>' + (linked ? "Этот аккаунт можно восстановить с помощью привязанного Telegram." : "Без способа восстановления потеря данных браузера или телефона может означать потерю доступа.") + '</p></div></div>'
+    + '<div class="account-actions"><button class="button ' + (state.telegramMode === "link" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="link">Привязать Telegram к этому аккаунту</button>'
+    + '<button class="button ' + (state.telegramMode === "recover" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="recover">Восстановить другой аккаунт</button></div>'
+    + '<div class="telegram-widget-panel"><div class="eyebrow">' + (state.telegramMode === "link" ? "ПРИВЯЗКА" : "ВОССТАНОВЛЕНИЕ") + '</div><h3>' + modeTitle + '</h3><p>' + modeDescription + '</p><div id="telegram-login-widget"><span class="muted">Проверяем настройки Telegram…</span></div>'
+    + (state.telegramBusy ? '<p class="muted">Обрабатываем подтверждение…</p>' : "") + '</div>'
+    + (!state.telegramConfig || !state.telegramConfig.enabled ? '<div class="alert">Вход через Telegram пока не настроен на сервере. Нужны токен и username отдельного Telegram-бота HealthJournal.</div>' : "")
+    + '</section><p class="muted account-footnote">Не очищайте данные браузера или приложения, пока не настроен способ восстановления. Telegram не является обязательной регистрацией.</p>';
+}
+
+async function mountTelegramWidget() {
+  const container = document.querySelector("#telegram-login-widget");
+  if (!container) return;
+  if (!state.telegramConfig) {
+    try {
+      await loadAccountSettings();
+    } catch (error) {
+      container.textContent = "Не удалось загрузить настройки аккаунта: " + error.message;
+      return;
+    }
+    if (state.page !== "account") return;
+    render();
+    return;
+  }
+  if (!state.telegramConfig.enabled) {
+    container.textContent = "Виджет станет доступен после настройки Telegram-бота.";
+    return;
+  }
+  container.innerHTML = "";
+  window.onTelegramAuth = async function(user) {
+    if (state.telegramBusy) return;
+    state.telegramBusy = true;
+    state.error = "";
+    render();
+    const payload = {
+      id: user.id,
+      first_name: user.first_name,
+      last_name: user.last_name || null,
+      username: user.username || null,
+      photo_url: user.photo_url || null,
+      auth_date: user.auth_date,
+      hash: user.hash
+    };
+    try {
+      if (state.telegramMode === "recover") {
+        const installation = createInstallationIdentity();
+        const recovered = await rawRequest("identities/telegram/recover", {
+          method: "POST",
+          body: JSON.stringify(Object.assign({}, payload, installation, {
+            device_name: "Web · " + (navigator.userAgent.includes("Mobile") ? "Mobile" : "Desktop")
+          }))
+        });
+        saveInstallationIdentity(installation);
+        saveSession(recovered);
+        state.sequence = 0;
+        state.measurements = [];
+        state.medications = [];
+        state.medicationEntries = [];
+        state.linkedIdentities = [{provider:"telegram"}];
+        state.notice = "Аккаунт восстановлен. Загружаем его дневник.";
+        await syncAll();
+      } else {
+        const result = await api("identities/telegram/link", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        state.notice = result.status === "already_linked" ? "Этот Telegram уже привязан к аккаунту." : "Telegram успешно привязан.";
+        state.linkedIdentities = [{provider:"telegram"}];
+      }
+    } catch (error) {
+      state.error = error.message || "Не удалось подтвердить Telegram.";
+    } finally {
+      state.telegramBusy = false;
+      render();
+    }
+  };
+  const script = document.createElement("script");
+  script.src = "https://telegram.org/js/telegram-widget.js?22";
+  script.async = true;
+  script.dataset.telegramLogin = state.telegramConfig.bot_username;
+  script.dataset.size = "large";
+  script.dataset.userpic = "false";
+  script.dataset.onauth = "onTelegramAuth(user)";
+  container.append(script);
+}
+
 function render() {
   document.documentElement.dataset.theme = state.theme;
   const pages = {
@@ -404,9 +518,11 @@ function render() {
     pressure: pressurePage,
     glucose: glucosePage,
     medications: medicationsPage,
-    reports: reportsPage
+    reports: reportsPage,
+    account: accountPage
   };
   $("#app").innerHTML = shell(pages[state.page]());
+  if (state.page === "account") mountTelegramWidget();
 }
 
 function setBusy(form, busy) {
@@ -484,8 +600,12 @@ $("#app").addEventListener("click", async event => {
     render();
     return;
   }
-  const action = event.target.closest("[data-action]")?.dataset.action;
-  if (action === "theme") {
+  const actionButton = event.target.closest("[data-action]");
+  const action = actionButton?.dataset.action;
+  if (action === "telegram-mode") {
+    state.telegramMode = actionButton.dataset.mode === "recover" ? "recover" : "link";
+    render();
+  } else if (action === "theme") {
     state.theme = state.theme === "dark" ? "light" : "dark";
     localStorage.setItem(STORAGE.theme, state.theme);
     render();

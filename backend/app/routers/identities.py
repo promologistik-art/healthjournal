@@ -46,6 +46,14 @@ async def list_linked_identities(
     return {"items": [dict(row) for row in rows]}
 
 
+@router.get("/telegram/config")
+async def telegram_login_config():
+    settings = get_settings()
+    username = (settings.healthjournal_telegram_bot_username or "").strip().lstrip("@")
+    enabled = bool(settings.healthjournal_telegram_bot_token and username)
+    return {"enabled": enabled, "bot_username": username if enabled else None}
+
+
 @router.post("/telegram/link")
 async def link_telegram_identity(
     payload: TelegramLoginPayload,
