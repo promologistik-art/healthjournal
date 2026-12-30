@@ -105,6 +105,7 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         }
         dao.removeSyncConflict(conflict.conflictId)
         SyncScheduler.enqueue(appContext)
+        }
     }
 
     private fun Any?.asText(): String = this?.toString() ?: error("Required sync field is missing")
@@ -114,7 +115,6 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         is Number -> toLong()
         null -> error("Required timestamp is missing")
         else -> Instant.parse(toString()).toEpochMilli()
-        }
     }
 
     suspend fun savePressure(
