@@ -3,6 +3,8 @@ package com.pixispandora.healthjournal.data
 import android.content.Context
 import com.pixispandora.healthjournal.BuildConfig
 import com.pixispandora.healthjournal.data.sync.SyncScheduler
+import com.pixispandora.healthjournal.data.sync.SyncLock
+import kotlinx.coroutines.sync.withLock
 import com.pixispandora.healthjournal.data.local.JournalDao
 import com.pixispandora.healthjournal.data.local.MeasurementEntity
 import com.pixispandora.healthjournal.data.local.PendingOperationEntity
@@ -27,6 +29,7 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
     fun syncConflicts(): Flow<List<SyncConflictEntity>> = dao.observeSyncConflicts()
 
     suspend fun resolveSyncConflict(conflict: SyncConflictEntity, resolution: String) {
+        SyncLock.mutex.withLock {
         require(resolution in setOf("keep_server", "keep_client"))
         require(BuildConfig.API_BASE_URL.isNotBlank()) { "Облачный API не настроен" }
         val api = HealthJournalApi.create(BuildConfig.API_BASE_URL)
@@ -111,6 +114,7 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         is Number -> toLong()
         null -> error("Required timestamp is missing")
         else -> Instant.parse(toString()).toEpochMilli()
+        }
     }
 
     suspend fun savePressure(
@@ -121,6 +125,7 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         measuredAt: Long,
         comment: String?,
     ) {
+        SyncLock.mutex.withLock {
         require(systolic in 40..300 && diastolic in 20..200 && systolic > diastolic)
         require(pulse == null || pulse in 20..250)
         val item = MeasurementEntity(
@@ -135,6 +140,7 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         }
         dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
         SyncScheduler.enqueue(appContext)
+        }
     }
 
     suspend fun saveGlucose(
@@ -145,6 +151,7 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         context: String?,
         comment: String?,
     ) {
+        SyncLock.mutex.withLock {
         require(value.isFinite() && value > 0 && value <= 2000 && unit in setOf("mmol_l", "mg_dl"))
         val item = MeasurementEntity(
             id = id, kind = "glucose", measuredAt = measuredAt, comment = comment,
@@ -158,9 +165,11 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         }
         dao.saveMeasurement(item, operation("measurement", id, "upsert", payload, null))
         SyncScheduler.enqueue(appContext)
+        }
     }
 
     suspend fun saveMedication(item: MedicationEntity) {
+        SyncLock.mutex.withLock {
         val payload = JSONObject().apply {
             put("id", item.id); put("name", item.name)
             if (item.form != null) put("form", item.form)
@@ -169,9 +178,11 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         }
         dao.saveMedication(item, operation("medication", item.id, "upsert", payload, null))
         SyncScheduler.enqueue(appContext)
+        }
     }
 
     suspend fun saveMedicationEntry(item: MedicationEntryEntity) {
+        SyncLock.mutex.withLock {
         val payload = JSONObject().apply {
             put("id", item.id); put("medication_id", item.medicationId)
             put("taken_at", item.takenAt); if (item.dose != null) put("dose", item.dose)
@@ -180,22 +191,27 @@ class JournalRepository(private val dao: JournalDao, private val appContext: Con
         }
         dao.saveMedicationEntry(item, operation("medication_entry", item.id, "upsert", payload, null))
         SyncScheduler.enqueue(appContext)
+        }
     }
 
     suspend fun deleteMeasurement(id: String) {
+        SyncLock.mutex.withLock {
         val item = dao.getMeasurement(id) ?: return
         val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
         if (dao.deleteMeasurementAndQueue(
             id, operation("measurement", id, "delete", payload, item.revision)
         )) SyncScheduler.enqueue(appContext)
+        }
     }
 
     suspend fun deleteMedicationEntry(id: String) {
+        SyncLock.mutex.withLock {
         val item = dao.getMedicationEntry(id) ?: return
         val payload = JSONObject().put("id", id).put("expected_revision", item.revision)
         if (dao.deleteMedicationEntryAndQueue(
             id, operation("medication_entry", id, "delete", payload, item.revision)
         )) SyncScheduler.enqueue(appContext)
+        }
     }
 
     private fun operation(type: String, id: String, action: String, payload: JSONObject,
