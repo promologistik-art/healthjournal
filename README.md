@@ -74,3 +74,5 @@ The Telegram bot repository `promologistik-art/pressure` is a read-only product 
 
 
 The Web client now includes a Telegram account linking/recovery screen. It remains disabled until the dedicated HealthJournal bot token and username are configured on the API server.
+
+Account recovery registers a fresh device installation on the receiving device; the existing installation proof is not overwritten unless recovery succeeds.
