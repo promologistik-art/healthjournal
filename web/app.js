@@ -519,6 +519,10 @@ async function loadAccountSettings() {
       if (imported.status === "imported" && imported.imported > 0) {
         state.notice = `Из Telegram-бота восстановлено записей: ${imported.imported}.`;
         await syncAll();
+      } else if (imported.status === "imported") {
+        state.notice = imported.skipped > 0
+          ? `Архив Telegram проверен: новых записей нет, пропущено или уже импортировано: ${imported.skipped}.`
+          : "Архив Telegram проверен: новых записей для этого аккаунта не найдено.";
       } else if (imported.status === "not_configured" || imported.status === "unavailable") {
         state.notice = "Telegram привязан. Подключение к архиву измерений бота пока не настроено на сервере.";
       }
@@ -617,9 +621,13 @@ async function mountTelegramWidget() {
         });
         state.notice = result.history_import?.status === "imported" && result.history_import.imported > 0
           ? `Telegram привязан. Из бота загружено записей: ${result.history_import.imported}.`
-          : result.history_import?.status === "not_configured" || result.history_import?.status === "unavailable"
-            ? "Telegram привязан, но подключение к архиву измерений бота ещё не настроено на сервере."
-            : result.status === "already_linked" ? "Этот Telegram уже привязан к аккаунту." : "Telegram успешно привязан.";
+          : result.history_import?.status === "imported"
+            ? (result.history_import.skipped > 0
+              ? `Telegram привязан. Новых записей нет; пропущено или уже импортировано: ${result.history_import.skipped}.`
+              : "Telegram привязан. В архиве не найдено записей для этого аккаунта.")
+            : result.history_import?.status === "not_configured" || result.history_import?.status === "unavailable"
+              ? "Telegram привязан, но подключение к архиву измерений бота ещё не настроено на сервере."
+              : result.status === "already_linked" ? "Этот Telegram уже привязан к аккаунту." : "Telegram успешно привязан.";
         state.linkedIdentities = [{provider:"telegram"}];
         state.telegramMode = "none";
         if (result.history_import?.imported > 0) await syncAll();
