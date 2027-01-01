@@ -9,6 +9,7 @@ const accountId = "11111111-1111-4111-8111-111111111111";
 const recoveredAccountId = "44444444-4444-4444-8444-444444444444";
 let activeAccountId = accountId;
 let telegramLinked = false;
+let telegramUsername = null;
 const store = new Map();
 const changes = [];
 let sequence = 0;
@@ -54,11 +55,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { changes: page, next_sequence: page.at(-1)?.sequence || after, has_more: page.length === limit });
     }
     if (req.method === "POST" && route === "sync/ack") return send(res, 200, { acknowledged_sequence: (await body(req)).sequence });
-    if (req.method === "GET" && route === "identities") return send(res, 200, { items: telegramLinked ? [{ provider: "telegram" }] : [] });
+    if (req.method === "GET" && route === "identities") return send(res, 200, { items: telegramLinked ? [{ provider: "telegram", provider_username: telegramUsername }] : [] });
     if (req.method === "GET" && route === "identities/telegram/config") return send(res, 200, { enabled: true, bot_username: "pressureJournal_bot" });
     if (req.method === "POST" && route === "identities/telegram/link") {
       telegramLinked = true;
-      return send(res, 200, { provider: "telegram", status: "linked" });
+      telegramUsername = (await body(req)).username || null;
+      return send(res, 200, { provider: "telegram", status: "linked", history_import: { status: "imported", imported: 0, skipped: 0 } });
     }
     if (req.method === "POST" && route === "identities/telegram/recover") {
       activeAccountId = recoveredAccountId;
@@ -195,14 +197,15 @@ try {
   const accountPage = await context.newPage();
   await accountPage.route("https://telegram.org/js/telegram-widget.js?22", route => route.fulfill({
     status: 200, contentType: "application/javascript",
-    body: `if (!window.__hjWidgetFired) { window.__hjWidgetFired = true; window.onTelegramAuth({id: 987654321, first_name: "HJ Test", auth_date: Math.floor(Date.now()/1000), hash: "${"a".repeat(64)}"}); }`
+    body: `if (!window.__hjWidgetFired) { window.__hjWidgetFired = true; window.onTelegramAuth({id: 987654321, first_name: "HJ Test", username: "silverzen", auth_date: Math.floor(Date.now()/1000), hash: "${"a".repeat(64)}"}); }`
   }));
   await accountPage.goto(`http://127.0.0.1:${address.port}/`);
   await accountPage.locator('[data-page="account"]').first().click();
   await accountPage.getByText("Telegram не привязан", { exact: true }).waitFor();
   await accountPage.locator("#telegram-login-widget").waitFor({ state: "detached" });
   await accountPage.locator('[data-action="telegram-mode"][data-mode="link"]').click();
-  await accountPage.getByText("Telegram привязан", { exact: true }).waitFor();
+  await accountPage.getByText("Привязан аккаунт Telegram @silverzen", { exact: true }).waitFor();
+  await accountPage.locator("#telegram-login-widget").waitFor({ state: "detached" });
   await accountPage.evaluate(() => { window.__hjWidgetFired = false; });
   await accountPage.locator('[data-action="telegram-mode"][data-mode="recover"]').click();
   await accountPage.waitForFunction(id => document.querySelector(".account-id code")?.textContent === id, recoveredAccountId);
