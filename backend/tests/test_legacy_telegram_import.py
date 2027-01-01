@@ -3,7 +3,9 @@ from datetime import date, time, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
-from app.legacy_telegram_import import _comment, _measured_at, import_telegram_history
+from app.legacy_telegram_import import (
+    _comment, _glucose_context, _measured_at, import_telegram_history,
+)
 
 
 def test_legacy_timestamp_is_interpreted_in_bot_timezone():
@@ -12,10 +14,27 @@ def test_legacy_timestamp_is_interpreted_in_bot_timezone():
     assert measured.hour == 8
 
 
-def test_import_comment_preserves_period_comment_and_insulin_dose():
-    assert _comment("После прогулки", "Вечер", 10) == (
-        "Период: Вечер\nПосле прогулки\nИнсулин: 10 ед."
+def test_glucose_context_maps_confirmed_fasting_value():
+    assert _glucose_context("натощак") == "fasting"
+    assert _glucose_context("  НАТощак  ") == "fasting"
+
+
+def test_glucose_context_does_not_guess_unspecified_or_unknown_values():
+    assert _glucose_context("без указания") is None
+    assert _glucose_context(None) is None
+    assert _glucose_context("перед едой") is None
+
+
+def test_import_comment_preserves_period_comment_insulin_and_unknown_glucose_type():
+    assert _comment("После прогулки", "Вечер", 10, "до завтрака") == (
+        "Период: Вечер\nПосле прогулки\nИнсулин: 10 ед.\n"
+        "Тип измерения (старый бот): до завтрака"
     )
+
+
+def test_known_or_unspecified_glucose_type_is_not_duplicated_in_comment():
+    assert _comment(None, glucose_type="натощак") is None
+    assert _comment(None, glucose_type="без указания") is None
 
 
 def test_import_comment_is_optional():
