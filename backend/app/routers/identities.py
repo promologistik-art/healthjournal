@@ -47,7 +47,8 @@ async def _resolve_telegram_username(bot_token: str, telegram_user_id: str) -> s
             payload = response.json()
         if payload.get("ok"):
             username = payload.get("result", {}).get("username")
-            return username.strip().lstrip("@") or None if isinstance(username, str) else None
+            if isinstance(username, str):
+                return username.strip().lstrip("@") or None
     except (httpx.HTTPError, ValueError):
         logger.debug("Could not resolve linked Telegram username through Bot API")
     return None
