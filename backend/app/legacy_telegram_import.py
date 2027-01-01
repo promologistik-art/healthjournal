@@ -34,7 +34,7 @@ def _comment(comment: str | None, period: str | None = None,
         parts.append(f"Инсулин: {insulin_dose} ед.")
     normalized_type = " ".join((glucose_type or "").casefold().split())
     if glucose_type and normalized_type not in {"натощак", "без указания"}:
-        parts.append(f"Тип измерения (старый бот): {glucose_type.strip()}")
+        parts.append(f"Тип измерения Telegram-бота: {glucose_type.strip()}")
     return "\n".join(part for part in parts if part) or None
 
 
