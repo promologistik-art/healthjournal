@@ -530,16 +530,21 @@ async function loadAccountSettings() {
 
 function accountPage() {
   const settingsReady = state.accountSettingsLoaded;
-  const linked = state.linkedIdentities.some(item => item.provider === "telegram");
+  const telegramIdentity = state.linkedIdentities.find(item => item.provider === "telegram");
+  const linked = Boolean(telegramIdentity);
+  const telegramUsername = telegramIdentity?.provider_username
+    ? "@" + String(telegramIdentity.provider_username).replace(/^@/, "") : null;
   const modeTitle = state.telegramMode === "recover" ? "Войдите через Telegram другого аккаунта" : "Подтвердите свой Telegram";
   const modeDescription = state.telegramMode === "recover"
     ? "Будет открыт аккаунт, ранее привязанный к этому Telegram. Профиль браузера переключится на восстановленный аккаунт."
     : "Будет привязан именно тот Telegram, который вы подтвердите. Если он уже связан с другим аккаунтом, данные не будут объединены автоматически.";
-  const statusTitle = !settingsReady ? "Проверяем привязку Telegram…" : linked ? "Telegram привязан" : "Telegram не привязан";
+  const statusTitle = !settingsReady ? "Проверяем привязку Telegram…"
+    : linked ? (telegramUsername ? "Привязан аккаунт Telegram " + escapeHtml(telegramUsername) : "Telegram привязан")
+    : "Telegram не привязан";
   const statusDescription = !settingsReady
     ? "Загружаем настройки и проверяем способ восстановления."
     : linked
-      ? "Этот аккаунт можно восстановить с помощью привязанного Telegram."
+      ? (telegramUsername ? "Этот аккаунт можно восстановить через " + escapeHtml(telegramUsername) + "." : "Этот аккаунт можно восстановить с помощью привязанного Telegram.")
       : "Без способа восстановления потеря данных браузера или телефона может означать потерю доступа.";
   return pageHeading("БЕЗОПАСНОСТЬ И ДОСТУП", "Ваш аккаунт", "Управляйте способом восстановления доступа к дневнику.")
     + '<section class="panel account-panel"><div class="panel-heading"><div><h2>Профиль HealthJournal</h2><p>Идентификатор вашего облачного аккаунта</p></div><span class="form-badge mint">◎ Аккаунт</span></div>'
@@ -599,7 +604,7 @@ async function mountTelegramWidget() {
         state.medicationEntries = [];
         state.offlineQueue = [];
         persistLocalData();
-        state.linkedIdentities = [{provider:"telegram"}];
+        state.linkedIdentities = [{provider:"telegram", provider_username: payload.username || null}];
         state.telegramMode = "none";
         state.notice = recovered.history_import?.status === "imported" && recovered.history_import.imported > 0
           ? `Аккаунт восстановлен. Из Telegram-бота загружено записей: ${recovered.history_import.imported}.`
