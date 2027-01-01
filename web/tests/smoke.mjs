@@ -206,6 +206,10 @@ try {
   await accountPage.locator('[data-action="telegram-mode"][data-mode="link"]').click();
   await accountPage.getByText("Привязан аккаунт Telegram @silverzen", { exact: true }).waitFor();
   await accountPage.locator("#telegram-login-widget").waitFor({ state: "detached" });
+  await accountPage.reload();
+  await accountPage.locator('[data-page="account"]').first().click();
+  await accountPage.getByText("Привязан аккаунт Telegram @silverzen", { exact: true }).waitFor();
+  await accountPage.locator("#telegram-login-widget").waitFor({ state: "detached" });
   await accountPage.evaluate(() => { window.__hjWidgetFired = false; });
   await accountPage.locator('[data-action="telegram-mode"][data-mode="recover"]').click();
   await accountPage.waitForFunction(id => document.querySelector(".account-id code")?.textContent === id, recoveredAccountId);
