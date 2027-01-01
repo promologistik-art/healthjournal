@@ -7,6 +7,7 @@ from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
 import asyncpg
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.legacy_telegram_import import import_telegram_history
@@ -34,6 +35,24 @@ async def _safe_import_history(db: asyncpg.Connection, account_id: UUID,
         return {"status": "unavailable", "imported": 0, "skipped": 0}
 
 
+async def _resolve_telegram_username(bot_token: str, telegram_user_id: str) -> str | None:
+    """Resolve a previously linked user's public username without asking them to log in again."""
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            response = await client.get(
+                f"https://api.telegram.org/bot{bot_token}/getChat",
+                params={"chat_id": telegram_user_id},
+            )
+            response.raise_for_status()
+            payload = response.json()
+        if payload.get("ok"):
+            username = payload.get("result", {}).get("username")
+            return username.strip().lstrip("@") or None if isinstance(username, str) else None
+    except (httpx.HTTPError, ValueError):
+        logger.debug("Could not resolve linked Telegram username through Bot API")
+    return None
+
+
 def verify_telegram_login(payload: TelegramLoginPayload, bot_token: str) -> bool:
     values = payload.model_dump(
         include={"id", "first_name", "last_name", "username", "photo_url", "auth_date"},
@@ -56,11 +75,30 @@ async def list_linked_identities(
 ):
     account_id, _ = identity
     rows = await db.fetch(
-        "SELECT provider,verified_at,provider_username FROM linked_identities "
+        "SELECT provider,provider_user_id,verified_at,provider_username FROM linked_identities "
         "WHERE account_id=$1 ORDER BY provider",
         account_id,
     )
-    return {"items": [dict(row) for row in rows]}
+    settings = get_settings()
+    items = []
+    for row in rows:
+        username = row["provider_username"]
+        if row["provider"] == "telegram" and not username and settings.healthjournal_telegram_bot_token:
+            username = await _resolve_telegram_username(
+                settings.healthjournal_telegram_bot_token, row["provider_user_id"],
+            )
+            if username:
+                await db.execute(
+                    "UPDATE linked_identities SET provider_username=$2 "
+                    "WHERE account_id=$1 AND provider='telegram' AND provider_username IS NULL",
+                    account_id, username,
+                )
+        items.append({
+            "provider": row["provider"],
+            "verified_at": row["verified_at"],
+            "provider_username": username,
+        })
+    return {"items": items}
 
 
 @router.get("/telegram/config")
