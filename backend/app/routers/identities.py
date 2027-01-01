@@ -23,7 +23,12 @@ logger = logging.getLogger(__name__)
 async def _safe_import_history(db: asyncpg.Connection, account_id: UUID,
                                telegram_user_id: int) -> dict:
     try:
-        return await import_telegram_history(db, account_id, telegram_user_id)
+        result = await import_telegram_history(db, account_id, telegram_user_id)
+        logger.info(
+            "Telegram history import finished for account=%s status=%s imported=%s skipped=%s",
+            account_id, result.get("status"), result.get("imported", 0), result.get("skipped", 0),
+        )
+        return result
     except Exception:
         logger.exception("Telegram history import failed for account %s", account_id)
         return {"status": "unavailable", "imported": 0, "skipped": 0}
@@ -51,7 +56,7 @@ async def list_linked_identities(
 ):
     account_id, _ = identity
     rows = await db.fetch(
-        "SELECT provider,verified_at FROM linked_identities "
+        "SELECT provider,verified_at,provider_username FROM linked_identities "
         "WHERE account_id=$1 ORDER BY provider",
         account_id,
     )
@@ -90,6 +95,11 @@ async def link_telegram_identity(
     )
     if existing_provider is not None:
         if existing_provider["account_id"] == account_id:
+            await db.execute(
+                "UPDATE linked_identities SET provider_username=COALESCE($3,provider_username) "
+                "WHERE provider='telegram' AND provider_user_id=$1 AND account_id=$2",
+                provider_user_id, account_id, (payload.username or "").strip().lstrip("@") or None,
+            )
             imported = await _safe_import_history(db, account_id, int(provider_user_id))
             return {"provider": "telegram", "status": "already_linked", "history_import": imported}
         raise HTTPException(409, "This Telegram account is linked to another HealthJournal account")
@@ -104,9 +114,9 @@ async def link_telegram_identity(
 
     try:
         await db.execute(
-            "INSERT INTO linked_identities(account_id,provider,provider_user_id,verified_at) "
-            "VALUES($1,'telegram',$2,now())",
-            account_id, provider_user_id,
+            "INSERT INTO linked_identities(account_id,provider,provider_user_id,provider_username,verified_at) "
+            "VALUES($1,'telegram',$2,$3,now())",
+            account_id, provider_user_id, (payload.username or "").strip().lstrip("@") or None,
         )
     except asyncpg.UniqueViolationError as exc:
         raise HTTPException(409, "Telegram identity is already linked") from exc
@@ -173,6 +183,11 @@ async def recover_account_with_telegram(
         if linked is None:
             raise HTTPException(404, "No HealthJournal account is linked to this Telegram identity")
         account_id = linked["account_id"]
+        await db.execute(
+            "UPDATE linked_identities SET provider_username=COALESCE($2,provider_username) "
+            "WHERE provider='telegram' AND provider_user_id=$1",
+            str(payload.id), (payload.username or "").strip().lstrip("@") or None,
+        )
 
         await db.execute(
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
