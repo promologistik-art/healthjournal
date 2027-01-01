@@ -15,8 +15,16 @@ def _measured_at(row) -> datetime:
     return value.replace(tzinfo=BOT_TIMEZONE).astimezone(timezone.utc)
 
 
+def _glucose_context(glucose_type: str | None) -> str | None:
+    """Map the one confirmed legacy glucose context; do not guess unknown values."""
+    normalized = " ".join((glucose_type or "").casefold().split())
+    if normalized == "натощак":
+        return "fasting"
+    return None
+
+
 def _comment(comment: str | None, period: str | None = None,
-             insulin_dose=None) -> str | None:
+             insulin_dose=None, glucose_type: str | None = None) -> str | None:
     parts = []
     if period:
         parts.append(f"Период: {period}")
@@ -24,6 +32,9 @@ def _comment(comment: str | None, period: str | None = None,
         parts.append(comment.strip())
     if insulin_dose is not None:
         parts.append(f"Инсулин: {insulin_dose} ед.")
+    normalized_type = " ".join((glucose_type or "").casefold().split())
+    if glucose_type and normalized_type not in {"натощак", "без указания"}:
+        parts.append(f"Тип измерения (старый бот): {glucose_type.strip()}")
     return "\n".join(part for part in parts if part) or None
 
 
@@ -44,7 +55,7 @@ async def import_telegram_history(
                 telegram_user_id,
             )
             glucose_rows = await legacy.fetch(
-                "SELECT id, date, time, period, glucose_value, comment, insulin_dose "
+                "SELECT id, date, time, period, glucose_value, glucose_type, comment, insulin_dose "
                 "FROM glucose WHERE user_id=$1 ORDER BY date, time, id",
                 telegram_user_id,
             )
@@ -85,8 +96,10 @@ async def import_telegram_history(
                     f"healthjournal:telegram:{telegram_user_id}:{source_table}:{source_id}",
                 )
                 comment = _comment(
-                    row["comment"], row["period"],
+                    row["comment"],
+                    row["period"],
                     row["insulin_dose"] if source_table == "glucose" else None,
+                    row["glucose_type"] if source_table == "glucose" else None,
                 )
                 measured_at = _measured_at(row)
                 kind = source_table
@@ -104,8 +117,8 @@ async def import_telegram_history(
                 else:
                     await db.execute(
                         "INSERT INTO glucose_details(measurement_id,value,unit,measurement_context) "
-                        "VALUES($1,$2,'mmol_l',NULL) ON CONFLICT (measurement_id) DO NOTHING",
-                        measurement_id, glucose_value,
+                        "VALUES($1,$2,'mmol_l',$3) ON CONFLICT (measurement_id) DO NOTHING",
+                        measurement_id, glucose_value, _glucose_context(row["glucose_type"]),
                     )
 
                 sequence = await db.fetchval(
