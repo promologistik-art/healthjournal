@@ -57,6 +57,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && route === "sync/ack") return send(res, 200, { acknowledged_sequence: (await body(req)).sequence });
     if (req.method === "GET" && route === "identities") return send(res, 200, { items: telegramLinked ? [{ provider: "telegram", provider_username: telegramUsername }] : [] });
     if (req.method === "GET" && route === "identities/telegram/config") return send(res, 200, { enabled: true, bot_username: "pressureJournal_bot" });
+    if (req.method === "POST" && route === "identities/telegram/import") return send(res, 200, { status: "imported", imported: 0, skipped: 0 });
     if (req.method === "POST" && route === "identities/telegram/link") {
       telegramLinked = true;
       telegramUsername = (await body(req)).username || null;
