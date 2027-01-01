@@ -628,7 +628,7 @@ async function mountTelegramWidget() {
             : result.history_import?.status === "not_configured" || result.history_import?.status === "unavailable"
               ? "Telegram привязан, но подключение к архиву измерений бота ещё не настроено на сервере."
               : result.status === "already_linked" ? "Этот Telegram уже привязан к аккаунту." : "Telegram успешно привязан.";
-        state.linkedIdentities = [{provider:"telegram"}];
+        state.linkedIdentities = [{provider:"telegram", provider_username: payload.username || null}];
         state.telegramMode = "none";
         if (result.history_import?.imported > 0) await syncAll();
       }
