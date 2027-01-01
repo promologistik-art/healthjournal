@@ -28,7 +28,7 @@ def test_glucose_context_does_not_guess_unspecified_or_unknown_values():
 def test_import_comment_preserves_period_comment_insulin_and_unknown_glucose_type():
     assert _comment("После прогулки", "Вечер", 10, "до завтрака") == (
         "Период: Вечер\nПосле прогулки\nИнсулин: 10 ед.\n"
-        "Тип измерения (старый бот): до завтрака"
+        "Тип измерения Telegram-бота: до завтрака"
     )
 
 
