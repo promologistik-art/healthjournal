@@ -65,6 +65,7 @@ def test_telegram_login_identity_is_verified_and_cannot_be_stolen(monkeypatch) -
             identities = client.get("/v1/identities", headers=owner_headers)
             assert identities.status_code == 200
             assert [item["provider"] for item in identities.json()["items"]] == ["telegram"]
+            assert identities.json()["items"][0]["provider_username"] == "hj_test_user"
 
             unlink_last = client.delete("/v1/identities/telegram", headers=owner_headers)
             assert unlink_last.status_code == 409
