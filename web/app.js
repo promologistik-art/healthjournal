@@ -538,9 +538,9 @@ function accountPage() {
   const linked = Boolean(telegramIdentity);
   const telegramUsername = telegramIdentity?.provider_username
     ? "@" + String(telegramIdentity.provider_username).replace(/^@/, "") : null;
-  const modeTitle = state.telegramMode === "recover" ? "Войдите через Telegram другого аккаунта" : "Подтвердите свой Telegram";
+  const modeTitle = state.telegramMode === "recover" ? "Войдите в свой аккаунт на этом устройстве" : "Подтвердите свой Telegram";
   const modeDescription = state.telegramMode === "recover"
-    ? "Будет открыт аккаунт, ранее привязанный к этому Telegram. Профиль браузера переключится на восстановленный аккаунт."
+    ? "Подтвердите тот же Telegram, который уже привязан к вашему дневнику. На этом устройстве откроется существующий аккаунт; данные текущего локального аккаунта автоматически объединяться не будут."
     : "Будет привязан именно тот Telegram, который вы подтвердите. Если он уже связан с другим аккаунтом, данные не будут объединены автоматически.";
   const statusTitle = !settingsReady ? "Проверяем привязку Telegram…"
     : linked ? (telegramUsername ? "Привязан аккаунт Telegram " + escapeHtml(telegramUsername) : "Telegram привязан")
@@ -554,8 +554,9 @@ function accountPage() {
     + '<section class="panel account-panel"><div class="panel-heading"><div><h2>Профиль HealthJournal</h2><p>Идентификатор вашего облачного аккаунта</p></div><span class="form-badge mint">◎ Аккаунт</span></div>'
     + '<div class="account-id"><span>Account ID</span><code>' + escapeHtml(state.session && state.session.account_id || "—") + '</code></div>'
     + '<div class="account-status ' + (linked ? "is-linked" : "") + '"><span class="status-dot ' + (settingsReady ? (linked ? "ok" : "busy") : "busy") + '"></span><div><strong>' + statusTitle + '</strong><p>' + statusDescription + '</p></div></div>'
-    + (settingsReady ? '<div class="account-actions">' + (!linked ? '<button class="button ' + (state.telegramMode === "link" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="link">Привязать Telegram к этому аккаунту</button>' : '')
-    + '<button class="button ' + (state.telegramMode === "recover" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="recover">Восстановить другой аккаунт</button></div>' : '')
+    + (settingsReady ? '<div class="account-actions">'
+    + '<button class="button ' + (state.telegramMode === "recover" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="recover">' + (linked ? "Открыть аккаунт на этом устройстве" : "Войти на этом устройстве через Telegram") + '</button>'
+    + (!linked ? '<button class="button ' + (state.telegramMode === "link" ? "primary" : "secondary") + '" data-action="telegram-mode" data-mode="link">Привязать Telegram к текущему аккаунту</button>' : '') + '</div>' : '')
     + (settingsReady && (state.telegramMode === "recover" || (!linked && state.telegramMode === "link")) ? '<div class="telegram-widget-panel"><div class="eyebrow">' + (state.telegramMode === "link" ? "ПРИВЯЗКА" : "ВОССТАНОВЛЕНИЕ") + '</div><h3>' + modeTitle + '</h3><p>' + modeDescription + '</p><div id="telegram-login-widget"><span class="muted">Проверяем настройки Telegram…</span></div>'
     + (state.telegramBusy ? '<p class="muted">Обрабатываем подтверждение…</p>' : "") + '</div>' : '')
     + (settingsReady && (!state.telegramConfig || !state.telegramConfig.enabled) ? '<div class="alert">Вход через Telegram пока не настроен на сервере. Нужны токен и username отдельного Telegram-бота HealthJournal.</div>' : "")
@@ -633,7 +634,9 @@ async function mountTelegramWidget() {
         if (result.history_import?.imported > 0) await syncAll();
       }
     } catch (error) {
-      state.error = error.message || "Не удалось подтвердить Telegram.";
+      state.error = state.telegramMode === "link" && /This Telegram account is linked to another HealthJournal account/i.test(error.message)
+        ? "Этот Telegram уже привязан к другому аккаунту. Чтобы открыть существующий дневник на этом устройстве, выберите «Войти на этом устройстве через Telegram»."
+        : (error.message || "Не удалось подтвердить Telegram.");
     } finally {
       state.telegramBusy = false;
       render();
