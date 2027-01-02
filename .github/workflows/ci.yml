@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [feature/mvp-foundation]
+    branches: [feature/mvp-foundation, main]
   pull_request:
-    branches: [feature/mvp-foundation]
+    branches: [feature/mvp-foundation, main]
   workflow_dispatch:
 
 concurrency:

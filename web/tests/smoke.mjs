@@ -202,13 +202,18 @@ try {
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-excel"]').click();
   const download = await downloadPromise;
-  assert.match(download.suggestedFilename(), /\.xls$/);
+  assert.match(download.suggestedFilename(), /\.xlsx$/);
   const stream = await download.createReadStream();
-  let workbook = "";
-  for await (const chunk of stream) workbook += chunk.toString("utf8");
-  assert.ok(workbook.includes('<Worksheet ss:Name="Измерения">'));
-  assert.ok(workbook.includes('<Worksheet ss:Name="Приём препаратов">'));
-  assert.ok(workbook.includes('<Worksheet ss:Name="Список препаратов">'));
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const workbook = Buffer.concat(chunks).toString("utf8");
+  assert.ok(workbook.includes('name="Давление"'));
+  assert.ok(workbook.includes('name="Глюкоза"'));
+  assert.ok(workbook.includes("Верхнее"));
+  assert.ok(workbook.includes("Нижнее"));
+  assert.ok(workbook.includes("Доза инсулина"));
+  assert.ok(!workbook.includes("Тип записи"));
+  assert.ok(!workbook.includes("ммоль/л"));
 
   const accountPage = await context.newPage();
   await accountPage.route("https://telegram.org/js/telegram-widget.js?22", route => route.fulfill({
