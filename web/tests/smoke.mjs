@@ -126,6 +126,15 @@ try {
   page.on("pageerror", error => console.error("browser page error:", error.message));
   await page.goto(`http://127.0.0.1:${address.port}/`);
   await page.getByText("Обзор", { exact: true }).first().waitFor();
+  const glassAndAlignment = await page.locator(".metric-card").first().evaluate(card => {
+    const style = getComputedStyle(card), top = card.querySelector(".metric-top"), icon = card.querySelector(".metric-icon");
+    return { blur: style.backdropFilter || style.webkitBackdropFilter, translucent: style.backgroundImage,
+      topHeight: top.getBoundingClientRect().height, iconHeight: icon.getBoundingClientRect().height };
+  });
+  assert.ok(glassAndAlignment.blur.includes("blur(26px)"), JSON.stringify(glassAndAlignment));
+  assert.ok(glassAndAlignment.translucent.includes("0.23"), JSON.stringify(glassAndAlignment));
+  assert.ok(glassAndAlignment.topHeight >= 40);
+  assert.ok(glassAndAlignment.iconHeight >= 38);
   await page.locator('[data-page="pressure"]').first().click();
   await page.locator('#pressure-form [name="systolic"]').fill("120");
   await page.locator('#pressure-form [name="diastolic"]').fill("80");
@@ -198,6 +207,12 @@ try {
   await mobile.locator('.mobile-nav [data-page="account"]').waitFor();
   await mobile.getByRole("button", { name: /Аккаунт/ }).first().waitFor();
 
+  await page.locator('[data-page="glucose"]').first().click();
+  await page.locator('#glucose-form [name="value"]').fill("5.4");
+  await page.locator('#glucose-form [name="unit"]').selectOption("mmol_l");
+  await page.locator('#glucose-form button[type="submit"]').click();
+  await page.getByText("5,4", { exact: false }).first().waitFor();
+
   await page.locator('[data-page="reports"]').first().click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-excel"]').click();
@@ -206,9 +221,16 @@ try {
   const stream = await download.createReadStream();
   let workbook = "";
   for await (const chunk of stream) workbook += chunk.toString("utf8");
-  assert.ok(workbook.includes('<Worksheet ss:Name="Измерения">'));
+  assert.ok(workbook.includes('<Worksheet ss:Name="Давление">'));
+  assert.ok(workbook.includes('<Worksheet ss:Name="Глюкоза">'));
   assert.ok(workbook.includes('<Worksheet ss:Name="Приём препаратов">'));
   assert.ok(workbook.includes('<Worksheet ss:Name="Список препаратов">'));
+  assert.ok(workbook.includes('<Data xml:space="preserve" ss:Type="String">Верхнее</Data>'));
+  assert.ok(workbook.includes('<Data xml:space="preserve" ss:Type="String">Доза инсулина</Data>'));
+  assert.ok(workbook.includes('<Style ss:ID="Header">'));
+  assert.ok(workbook.includes('<Alignment ss:Horizontal="Center" ss:Vertical="Center"/>'));
+  assert.ok(workbook.includes('<Column ss:Index="1" ss:Width='));
+  assert.ok(!workbook.includes("ммоль/л"));
 
   const accountPage = await context.newPage();
   await accountPage.route("https://telegram.org/js/telegram-widget.js?22", route => route.fulfill({
