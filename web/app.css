@@ -60,10 +60,10 @@ body{
   background-size:auto,auto,380px 330px,470px 390px,520px 440px,auto;
 }
 .sidebar,.topbar,.mobile-nav,.metric-card,.panel,.history-card,.welcome-banner,.sync-card,.telegram-widget-panel{
-  background:linear-gradient(135deg,rgba(26,22,16,.84),rgba(10,10,9,.78));
+  background:linear-gradient(135deg,rgba(26,22,16,.68),rgba(10,10,9,.58));
   border-color:rgba(218,177,104,.25);
-  -webkit-backdrop-filter:blur(12px) saturate(140%);
-  backdrop-filter:blur(12px) saturate(140%);
+  -webkit-backdrop-filter:blur(26px) saturate(175%);
+  backdrop-filter:blur(26px) saturate(175%);
 }
 .sidebar{box-shadow:8px 0 34px rgba(0,0,0,.16)}
 .brand strong{font-size:17px;letter-spacing:.04em;color:#e8d8b8}
