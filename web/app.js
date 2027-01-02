@@ -473,8 +473,8 @@ function medicationsPage() {
 }
 
 function xmlEscape(value) {
-  return String(value ?? "").replace(/[&<>"\']/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '" ': "&quot;", "\'": "&apos;"
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"
   })[char]);
 }
 
@@ -485,7 +485,10 @@ function exportExcelReport() {
   const medicationEntries = state.medicationEntries.filter(item => new Date(item.taken_at).getTime() >= since)
     .sort((a,b) => new Date(a.taken_at) - new Date(b.taken_at));
   const sheet = (name, headers, rows) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
-    [headers, ...rows].map(row => '<Row>' + row.map(value => '<Cell><Data ss:Type="String">' + xmlEscape(value) + '</Data></Cell>').join("") + '</Row>').join("") +
+    [headers, ...rows].map(row => '<Row>' + row.map(value => {
+      const numeric = typeof value === "number" && Number.isFinite(value);
+      return '<Cell><Data ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
+    }).join("") + '</Row>').join("") +
     '</Table></Worksheet>';
   const measurementRows = measurements.map(item => item.kind === "pressure"
     ? ["Давление", formatDate(item.measured_at), item.systolic, item.diastolic, item.pulse ?? "", "", "мм рт. ст.", "", item.comment || ""]
