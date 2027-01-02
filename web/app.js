@@ -473,9 +473,11 @@ function medicationsPage() {
 }
 
 function xmlEscape(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"
-  })[char]);
+  return String(value ?? "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+    .replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"
+    })[char]);
 }
 
 function exportExcelReport() {
@@ -487,7 +489,7 @@ function exportExcelReport() {
   const sheet = (name, headers, rows) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
     [headers, ...rows].map(row => '<Row>' + row.map(value => {
       const numeric = typeof value === "number" && Number.isFinite(value);
-      return '<Cell><Data ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
+      return '<Cell><Data xml:space="preserve" ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
     }).join("") + '</Row>').join("") +
     '</Table></Worksheet>';
   const measurementRows = measurements.map(item => item.kind === "pressure"
