@@ -355,12 +355,12 @@ function emptyState(icon, title, description) {
 }
 
 function metricCard(label, value, unit, icon, tone, hint) {
-  return `<article class="metric-card"><div class="metric-top"><span>${label}</span><span class="metric-icon ${tone}">${icon}</span></div><div class="metric-value">${value}<small>${unit}</small></div><div class="metric-hint">${hint}</div></article>`;
+  return `<article class="metric-card"><div class="metric-top"><span>${label}</span><span class="metric-icon ${tone}">${icon}</span></div><div class="metric-value">${value}${unit ? `<small>${unit}</small>` : ""}</div><div class="metric-hint">${hint}</div></article>`;
 }
 
 function measurementLabel(item) {
   if (item.kind === "pressure") return `<strong>${number(item.systolic)}/${number(item.diastolic)}</strong><span>мм рт. ст.${item.pulse ? ` · пульс ${item.pulse}` : ""}</span>`;
-  return `<strong>${number(item.value)}</strong><span>${item.unit === "mg_dl" ? "мг/дл" : "ммоль/л"}</span>`;
+  return `<strong>${number(item.value)}</strong>${item.unit === "mg_dl" ? "<span>мг/дл</span>" : ""}`;
 }
 
 function recentRow(item) {
@@ -379,7 +379,7 @@ function homePage() {
     <div class="section-title"><div><h2>Последние показатели</h2><p>Самые свежие записи в дневнике</p></div></div>
     <div class="metrics-grid">
       ${metricCard("Артериальное давление", pressure ? `${number(pressure.systolic)}<i>/</i>${number(pressure.diastolic)}` : "—", pressure ? "мм рт. ст." : "пока нет записей", "♥", "mint", pressure ? formatDate(pressure.measured_at) : "Добавьте первое измерение")}
-      ${metricCard("Уровень глюкозы", glucose ? number(glucose.value) : "—", glucose ? (glucose.unit === "mg_dl" ? "мг/дл" : "ммоль/л") : "пока нет записей", "◉", "violet", glucose ? formatDate(glucose.measured_at) : "Добавьте первое измерение")}
+      ${metricCard("Уровень глюкозы", glucose ? number(glucose.value) : "—", glucose?.unit === "mg_dl" ? "мг/дл" : glucose ? "" : "пока нет записей", "◉", "violet", glucose ? formatDate(glucose.measured_at) : "Добавьте первое измерение")}
       ${metricCard("Приём медикаментов", String(medsToday), "сегодня", "✚", "amber", "Записей о приёме за сегодня")}
     </div>
     <div class="section-title section-gap"><div><h2>Недавняя активность</h2><p>История измерений</p></div><button class="text-button" data-page="reports">Вся история →</button></div>
@@ -482,26 +482,52 @@ function xmlEscape(value) {
 
 function exportExcelReport() {
   const since = state.period === 0 ? 0 : Date.now() - state.period * 86400000;
-  const measurements = state.measurements.filter(item => new Date(item.measured_at).getTime() >= since)
-    .sort((a,b) => new Date(a.measured_at) - new Date(b.measured_at));
-  const medicationEntries = state.medicationEntries.filter(item => new Date(item.taken_at).getTime() >= since)
-    .sort((a,b) => new Date(a.taken_at) - new Date(b.taken_at));
-  const sheet = (name, headers, rows) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
-    [headers, ...rows].map(row => '<Row>' + row.map(value => {
+  const inPeriod = value => new Date(value).getTime() >= since;
+  const measurements = state.measurements.filter(item => inPeriod(item.measured_at));
+  const pressureItems = measurements.filter(item => item.kind === "pressure")
+    .sort((a,b) => new Date(b.measured_at) - new Date(a.measured_at));
+  const glucoseItems = measurements.filter(item => item.kind === "glucose")
+    .sort((a,b) => new Date(b.measured_at) - new Date(a.measured_at));
+  const medicationEntries = state.medicationEntries.filter(item => inPeriod(item.taken_at))
+    .sort((a,b) => new Date(b.taken_at) - new Date(a.taken_at));
+  const dateParts = value => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Samara", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(value)).map(part => [part.type, part.value]));
+    const hour = Number(parts.hour);
+    return {
+      date: `${parts.day}-${parts.month}-${parts.year}`,
+      time: `${parts.hour}:${parts.minute}:${parts.second}`,
+      period: hour < 5 ? "Ночь" : hour < 12 ? "Утро" : hour < 18 ? "День" : "Вечер"
+    };
+  };
+  const sheet = (name, headers, rows, widths = []) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
+    widths.map((width,index) => '<Column ss:Index="' + (index+1) + '" ss:Width="' + Math.round(width*5.25) + '"/>').join("") +
+    [headers, ...rows].map((row,index) => '<Row' + (index === 0 ? ' ss:Height="20"' : '') + '>' + row.map(value => {
       const numeric = typeof value === "number" && Number.isFinite(value);
-      return '<Cell><Data xml:space="preserve" ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
+      return '<Cell' + (index === 0 ? ' ss:StyleID="Header"' : '') + '><Data xml:space="preserve" ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
     }).join("") + '</Row>').join("") +
     '</Table></Worksheet>';
-  const measurementRows = measurements.map(item => item.kind === "pressure"
-    ? ["Давление", formatDate(item.measured_at), item.systolic, item.diastolic, item.pulse ?? "", "", "мм рт. ст.", "", item.comment || ""]
-    : ["Глюкоза", formatDate(item.measured_at), "", "", "", item.value, item.unit === "mg_dl" ? "мг/дл" : "ммоль/л", item.measurement_context || "", item.comment || ""]);
+  // The first two worksheets reproduce the Telegram bot's workbook layout.
+  const pressureRows = pressureItems.map(item => {
+    const p = dateParts(item.measured_at);
+    return [p.date, p.time, p.period, item.systolic, item.diastolic, item.pulse ?? "", item.comment || ""];
+  });
+  const glucoseRows = glucoseItems.map(item => {
+    const p = dateParts(item.measured_at);
+    return [p.date, p.time, p.period, item.value, item.comment || "", ""];
+  });
+  // Medication tracking is HealthJournal-only and remains in separate additional sheets.
   const intakeRows = medicationEntries.map(item => [formatDate(item.taken_at), item.medication_name_snapshot || "Препарат", item.dose ?? "", item.dose_unit || "", item.comment || ""]);
   const medicationRows = state.medications.slice().sort((a,b)=>a.name.localeCompare(b.name,"ru"))
     .map(item => [item.name, item.form || "", item.default_dose_unit || "", item.notes || ""]);
   const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
     '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+    '<Styles><Style ss:ID="Header"><Font ss:Bold="1"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style></Styles>' +
     '<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office"><Title>Отчёт HealthJournal</Title><Author>HealthJournal</Author></DocumentProperties>' +
-    sheet("Измерения", ["Тип записи","Дата и время","Систолическое","Диастолическое","Пульс","Глюкоза","Единицы","Контекст","Комментарий"], measurementRows) +
+    sheet("Давление", ["Дата","Время","Период","Верхнее","Нижнее","Пульс","Комментарий"], pressureRows, [12,10,8,10,10,8,40]) +
+    sheet("Глюкоза", ["Дата","Время","Период","Глюкоза","Комментарий","Доза инсулина"], glucoseRows, [12,10,8,10,40,15]) +
     sheet("Приём препаратов", ["Дата и время","Препарат","Доза","Единица дозы","Комментарий"], intakeRows) +
     sheet("Список препаратов", ["Название","Форма","Единица дозы","Заметки"], medicationRows) + '</Workbook>';
   const blob = new Blob(["\uFEFF", xml], {type:"application/vnd.ms-excel;charset=utf-8"});
@@ -510,8 +536,10 @@ function exportExcelReport() {
   link.download = "healthjournal-report-" + new Date().toISOString().slice(0,10) + ".xls";
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  state.notice = "Excel-отчёт подготовлен: измерения и приём препаратов за выбранный период."; render();
+  state.notice = "Excel-отчёт подготовлен: давление, глюкоза и препараты за выбранный период."; render();
 }
+
+
 function reportsPage() {
   const since = state.period === 0 ? 0 : Date.now() - state.period * 86400000;
   const items = state.measurements.filter(item=>new Date(item.measured_at).getTime() >= since).sort((a,b)=>sortNewest(a,b,"measured_at"));
@@ -539,7 +567,7 @@ function reportsPage() {
       ${metricCard("Измерения давления",String(pressures.length),"записей","♥","mint","За выбранный период")}
       ${metricCard("Среднее систолическое",avg(pressures,"systolic"),"мм рт. ст.","↗","mint","Только арифметическая сводка")}
       ${metricCard("Измерения глюкозы",String(glucoses.length),"записей","◉","violet","За выбранный период")}
-      ${metricCard("Средняя глюкоза",avg(comparableGlucoses,"value"),glucoseUnit==="mg_dl"?"мг/дл":"ммоль/л","⌁",glucoseUnit ? `Из ${comparableGlucoses.length} записей в одинаковых единицах` : "Нет измерений")}
+      ${metricCard("Средняя глюкоза",avg(comparableGlucoses,"value"),glucoseUnit==="mg_dl"?"мг/дл":"","⌁","violet",glucoseUnit ? `Из ${comparableGlucoses.length} записей одного типа единиц` : "Нет измерений")}
     </div>
     <div class="charts-grid">
       <section class="panel chart-panel"><div class="panel-heading"><div><h2>Систолическое давление</h2><p>Значения по датам, без медицинской оценки</p></div><span class="form-badge mint">♥</span></div>${bars(pressures,"systolic")}</section>
