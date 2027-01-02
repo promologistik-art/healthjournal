@@ -168,3 +168,30 @@ body{
   .metrics-grid,.metrics-grid.compact{grid-template-columns:1fr 1fr}
   .metric-value{font-size:23px}
 }
+
+
+:root[data-theme=light] .sidebar,
+:root[data-theme=light] .topbar,
+:root[data-theme=light] .mobile-nav,
+:root[data-theme=light] .metric-card,
+:root[data-theme=light] .panel,
+:root[data-theme=light] .history-card,
+:root[data-theme=light] .welcome-banner,
+:root[data-theme=light] .sync-card,
+:root[data-theme=light] .telegram-widget-panel{
+  background:linear-gradient(135deg,rgba(255,253,248,.91),rgba(245,237,222,.86));
+}
+:root[data-theme=light] .entry-form input,
+:root[data-theme=light] .entry-form select,
+:root[data-theme=light] .entry-form textarea,
+:root[data-theme=light] .stack-form input,
+:root[data-theme=light] .stack-form select,
+:root[data-theme=light] .stack-form textarea{
+  background:rgba(255,255,255,.82);color:var(--text);
+}
+:root[data-theme=light] .account-id,
+:root[data-theme=light] .account-status,
+:root[data-theme=light] .telegram-widget-panel{background:rgba(255,255,255,.66)}
+:root[data-theme=light] .account-top-button{color:#76501a;background:rgba(148,101,31,.10)}
+@media(max-width:760px){.mobile-nav .nav-item{font-size:11px}}
+@media(max-width:390px){.mobile-nav .nav-item{font-size:10.5px}}
