@@ -198,6 +198,20 @@ try {
   await mobile.locator('.mobile-nav [data-page="account"]').waitFor();
   await mobile.getByRole("button", { name: /Аккаунт/ }).first().waitFor();
 
+  const mobileTheme = mobile.locator(".mobile-theme");
+  await mobileTheme.waitFor({ state: "visible" });
+  assert.match(await mobileTheme.innerText(), /Зелёная тема/);
+  await mobileTheme.click();
+  assert.equal(await mobile.locator("html").getAttribute("data-theme"), "green");
+  assert.match(await mobileTheme.innerText(), /Тёмно-золотая/);
+  const themeLayout = await mobile.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    button: document.querySelector(".mobile-theme").getBoundingClientRect().toJSON()
+  }));
+  assert.ok(themeLayout.scrollWidth <= themeLayout.width + 1, JSON.stringify(themeLayout));
+  assert.ok(themeLayout.button.width > 80 && themeLayout.button.height >= 32, JSON.stringify(themeLayout));
+
   await page.locator('[data-page="reports"]').first().click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-excel"]').click();
@@ -214,6 +228,10 @@ try {
   assert.ok(workbook.includes("Доза инсулина"));
   assert.ok(!workbook.includes("Тип записи"));
   assert.ok(!workbook.includes("ммоль/л"));
+  assert.ok(workbook.includes('<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'));
+  assert.ok(workbook.includes('<alignment horizontal="center" vertical="center"/>'));
+  for (const width of ['width="12"','width="10"','width="8"','width="40"','width="15"']) assert.ok(workbook.includes(width), "missing Telegram bot column width "+width);
+  assert.ok(workbook.includes('ht="20" customHeight="1"'), "header row height must match Telegram bot");
 
   const accountPage = await context.newPage();
   await accountPage.route("https://telegram.org/js/telegram-widget.js?22", route => route.fulfill({
