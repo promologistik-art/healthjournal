@@ -195,3 +195,66 @@ body{
 :root[data-theme=light] .account-top-button{color:#76501a;background:rgba(148,101,31,.10)}
 @media(max-width:760px){.mobile-nav .nav-item{font-size:11px}}
 @media(max-width:390px){.mobile-nav .nav-item{font-size:10.5px}}
+
+
+/* Optional green theme, restoring the original HealthJournal teal palette. */
+:root[data-theme=green]{
+  color-scheme:dark;
+  --bg:#111820;--surface:rgba(32,43,53,.86);--surface-2:rgba(38,52,64,.84);--surface-3:rgba(45,59,71,.88);
+  --text:#eaf1f5;--muted:#a6b5c0;--subtle:#7e909d;--line:rgba(207,224,235,.14);
+  --accent:#69d5c5;--accent-ink:#062c2a;--mint:rgba(105,213,197,.15);--violet:rgba(167,151,255,.14);--amber:rgba(242,190,112,.14);
+  --danger:#ff8f8f;--shadow:0 16px 42px rgba(0,0,0,.22);
+}
+:root[data-theme=green] body{
+  background:
+    radial-gradient(ellipse at 82% 8%,rgba(55,181,165,.16),transparent 34%),
+    radial-gradient(ellipse at 12% 58%,rgba(40,132,126,.10),transparent 36%),
+    radial-gradient(1px 1px at 12% 18%,rgba(157,236,224,.35) 99%,transparent),
+    radial-gradient(1px 1px at 82% 24%,rgba(157,236,224,.28) 99%,transparent),
+    radial-gradient(1px 1px at 63% 73%,rgba(157,236,224,.24) 99%,transparent),
+    var(--bg);
+  background-size:auto,auto,380px 330px,470px 390px,520px 440px,auto;
+}
+:root[data-theme=green] .sidebar,
+:root[data-theme=green] .topbar,
+:root[data-theme=green] .mobile-nav,
+:root[data-theme=green] .metric-card,
+:root[data-theme=green] .panel,
+:root[data-theme=green] .history-card,
+:root[data-theme=green] .welcome-banner,
+:root[data-theme=green] .sync-card,
+:root[data-theme=green] .telegram-widget-panel{
+  background:linear-gradient(135deg,rgba(23,48,53,.72),rgba(12,25,32,.64));
+  border-color:rgba(105,213,197,.24);
+}
+:root[data-theme=green] .brand strong{color:#c9eee9}
+:root[data-theme=green] .brand-mark{background:linear-gradient(145deg,rgba(105,213,197,.22),rgba(22,76,77,.18));color:#9ce9df;border-color:rgba(105,213,197,.42)}
+:root[data-theme=green] .nav-caption,
+:root[data-theme=green] .eyebrow,
+:root[data-theme=green] .banner-kicker{color:#80cfc4}
+:root[data-theme=green] .nav-item.active{background:rgba(105,213,197,.14);color:#9ce9df;border-color:rgba(105,213,197,.24)}
+:root[data-theme=green] .nav-icon,
+:root[data-theme=green] .theme-button span{color:var(--accent)}
+:root[data-theme=green] .status-dot,
+:root[data-theme=green] .status-dot.busy,
+:root[data-theme=green] .live-dot{background:var(--accent);box-shadow:0 0 0 4px rgba(105,213,197,.12)}
+:root[data-theme=green] .account-top-button{border-color:rgba(105,213,197,.4);background:rgba(105,213,197,.10);color:#9ce9df}
+:root[data-theme=green] .button.primary{background:linear-gradient(110deg,#9ce9df,#45b9aa);color:#062c2a;box-shadow:0 8px 26px rgba(69,185,170,.16)}
+:root[data-theme=green] .welcome-banner{border-color:rgba(105,213,197,.34);background:linear-gradient(110deg,rgba(17,48,49,.86),rgba(8,19,25,.78),rgba(15,45,48,.84))}
+:root[data-theme=green] .welcome-banner h2{color:#eaf8f6}
+:root[data-theme=green] .pulse-ring{border-color:rgba(105,213,197,.28);box-shadow:0 0 0 18px rgba(105,213,197,.045),0 0 0 38px rgba(105,213,197,.03)}
+:root[data-theme=green] .pulse-line{text-shadow:0 0 30px rgba(105,213,197,.35)}
+:root[data-theme=green] .metric-icon{color:#9ce9df}
+:root[data-theme=green] .mobile-nav .nav-item.active{background:rgba(105,213,197,.15)}
+:root[data-theme=green] .alert.success{border-color:rgba(105,213,197,.24)}
+@media(max-width:760px){
+  .topbar-meta{gap:7px}
+  .topbar-meta>span:not(.live-dot){display:none}
+  .account-top-button{display:none}
+  .mobile-theme{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    width:auto;min-width:0;height:36px;padding:0 10px;margin:0;
+    font-size:11px;line-height:1;white-space:nowrap;text-align:center;
+  }
+  .mobile-theme span{font-size:15px;line-height:1;margin:0;flex:none}
+}
