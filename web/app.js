@@ -318,7 +318,7 @@ function shell(content) {
           ${navItem("medications", "Медикаменты", "✚")}
           ${navItem("reports", "Отчёты", "▤")}
         </nav>
-        <div class="sidebar-bottom"><button class="theme-button account-nav-button" data-page="account"><span>◎</span>Аккаунт и восстановление</button>
+        <div class="sidebar-bottom"><button class="theme-button account-nav-button" data-page="account"><span>◎</span>Аккаунт</button>
           <div class="sync-card"><span class="status-dot ${state.syncing ? "busy" : "ok"}"></span><div><strong>${state.syncing ? "Синхронизация…" : "Облачная синхронизация"}</strong><small>${navigator.onLine ? "Онлайн" : "Офлайн"} · ${state.offlineQueue.length} в очереди</small></div></div>
           <button class="theme-button" data-action="theme"><span>${state.theme === "dark" ? "☼" : "◐"}</span>${state.theme === "dark" ? "Светлая тема" : "Тёмная тема"}</button>
         </div>
@@ -326,7 +326,7 @@ function shell(content) {
       <main class="main-area">
         <header class="topbar">
           <div class="mobile-brand"><div class="brand-mark">H</div><strong>HealthJournal</strong></div>
-          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="icon-button mobile-theme" title="Сменить тему" data-action="theme">${state.theme === "dark" ? "☼" : "◐"}</button><button class="icon-button" title="Аккаунт" data-page="account">◎</button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
+          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="icon-button mobile-theme" title="Сменить тему" data-action="theme">${state.theme === "dark" ? "☼" : "◐"}</button><button class="account-top-button" data-page="account"><span aria-hidden="true">◎</span><span>Аккаунт</span></button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
         </header>
         <section class="page-content">
           ${state.error ? `<div class="alert error">${escapeHtml(state.error)}<button data-action="dismiss">×</button></div>` : ""}
@@ -341,6 +341,7 @@ function shell(content) {
         ${navItem("glucose", "Глюкоза", "◉")}
         ${navItem("medications", "Лекарства", "✚")}
         ${navItem("reports", "Отчёты", "▤")}
+        ${navItem("account", "Аккаунт", "◎")}
       </nav>
     </div>`;
 }
@@ -471,6 +472,41 @@ function medicationsPage() {
   `;
 }
 
+function xmlEscape(value) {
+  return String(value ?? "").replace(/[&<>"\']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '" ': "&quot;", "\'": "&apos;"
+  })[char]);
+}
+
+function exportExcelReport() {
+  const since = state.period === 0 ? 0 : Date.now() - state.period * 86400000;
+  const measurements = state.measurements.filter(item => new Date(item.measured_at).getTime() >= since)
+    .sort((a,b) => new Date(a.measured_at) - new Date(b.measured_at));
+  const medicationEntries = state.medicationEntries.filter(item => new Date(item.taken_at).getTime() >= since)
+    .sort((a,b) => new Date(a.taken_at) - new Date(b.taken_at));
+  const sheet = (name, headers, rows) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
+    [headers, ...rows].map(row => '<Row>' + row.map(value => '<Cell><Data ss:Type="String">' + xmlEscape(value) + '</Data></Cell>').join("") + '</Row>').join("") +
+    '</Table></Worksheet>';
+  const measurementRows = measurements.map(item => item.kind === "pressure"
+    ? ["Давление", formatDate(item.measured_at), item.systolic, item.diastolic, item.pulse ?? "", "", "мм рт. ст.", "", item.comment || ""]
+    : ["Глюкоза", formatDate(item.measured_at), "", "", "", item.value, item.unit === "mg_dl" ? "мг/дл" : "ммоль/л", item.measurement_context || "", item.comment || ""]);
+  const intakeRows = medicationEntries.map(item => [formatDate(item.taken_at), item.medication_name_snapshot || "Препарат", item.dose ?? "", item.dose_unit || "", item.comment || ""]);
+  const medicationRows = state.medications.slice().sort((a,b)=>a.name.localeCompare(b.name,"ru"))
+    .map(item => [item.name, item.form || "", item.default_dose_unit || "", item.notes || ""]);
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+    '<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office"><Title>Отчёт HealthJournal</Title><Author>HealthJournal</Author></DocumentProperties>' +
+    sheet("Измерения", ["Тип записи","Дата и время","Систолическое","Диастолическое","Пульс","Глюкоза","Единицы","Контекст","Комментарий"], measurementRows) +
+    sheet("Приём препаратов", ["Дата и время","Препарат","Доза","Единица дозы","Комментарий"], intakeRows) +
+    sheet("Список препаратов", ["Название","Форма","Единица дозы","Заметки"], medicationRows) + '</Workbook>';
+  const blob = new Blob(["\uFEFF", xml], {type:"application/vnd.ms-excel;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a"); link.href = url;
+  link.download = "healthjournal-report-" + new Date().toISOString().slice(0,10) + ".xls";
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  state.notice = "Excel-отчёт подготовлен: измерения и приём препаратов за выбранный период."; render();
+}
 function reportsPage() {
   const since = state.period === 0 ? 0 : Date.now() - state.period * 86400000;
   const items = state.measurements.filter(item=>new Date(item.measured_at).getTime() >= since).sort((a,b)=>sortNewest(a,b,"measured_at"));
@@ -487,7 +523,7 @@ function reportsPage() {
     return `<div class="chart-bars">${recent.map((item,index)=>`<div class="bar-wrap" title="${formatDate(item.measured_at)} · ${number(item[key])}"><div class="bar h-${Math.max(20,Math.min(100,Math.round((24+((nums[index]-min)/range)*76)/10)*10))}"></div><small>${formatDay(item.measured_at)}</small></div>`).join("")}</div>`;
   };
   return `
-    ${pageHeading("АНАЛИТИКА","Отчёты и динамика","Сводка записей за выбранный период.")}
+    ${pageHeading("АНАЛИТИКА","Отчёты и динамика","Сводка записей за выбранный период.", '<button class="button primary export-button" data-action="export-excel">⇩ Скачать Excel</button>')}
     <div class="period-switch">
       <button data-period="7" class="${state.period===7?"selected":""}">7 дней</button>
       <button data-period="30" class="${state.period===30?"selected":""}">30 дней</button>
@@ -859,6 +895,8 @@ $("#app").addEventListener("click", async event => {
       } catch(error) { if(isNetworkError(error)){queuePatch(type,item.id,payload,Number(item.revision||1));Object.assign(item,payload);persistLocalData();state.notice="Изменения сохранены офлайн";}else state.error=error.message; }
       render();
     }
+  } else if (action === "export-excel") {
+    exportExcelReport();
   } else if (action === "dismiss") {
     state.error = ""; state.notice = ""; render();
   }
