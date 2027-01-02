@@ -227,6 +227,9 @@ try {
   assert.ok(workbook.includes('<Worksheet ss:Name="Список препаратов">'));
   assert.ok(workbook.includes('<Data xml:space="preserve" ss:Type="String">Верхнее</Data>'));
   assert.ok(workbook.includes('<Data xml:space="preserve" ss:Type="String">Доза инсулина</Data>'));
+  assert.ok(workbook.includes('<Style ss:ID="Header">'));
+  assert.ok(workbook.includes('<Alignment ss:Horizontal="Center" ss:Vertical="Center"/>'));
+  assert.ok(workbook.includes('<Column ss:Index="1" ss:Width='));
   assert.ok(!workbook.includes("ммоль/л"));
 
   const accountPage = await context.newPage();
