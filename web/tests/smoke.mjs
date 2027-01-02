@@ -203,9 +203,11 @@ try {
   await accountPage.goto(`http://127.0.0.1:${address.port}/`);
   await accountPage.locator('[data-page="account"]').first().click();
   await accountPage.getByText("Telegram не привязан", { exact: true }).waitFor();
+  await accountPage.getByRole("button", { name: "Войти на этом устройстве через Telegram" }).waitFor();
   await accountPage.locator("#telegram-login-widget").waitFor({ state: "detached" });
   await accountPage.locator('[data-action="telegram-mode"][data-mode="link"]').click();
   await accountPage.getByText("Привязан аккаунт Telegram @silverzen", { exact: true }).waitFor();
+  await accountPage.getByRole("button", { name: "Открыть аккаунт на этом устройстве" }).waitFor();
   await accountPage.locator("#telegram-login-widget").waitFor({ state: "detached" });
   await accountPage.reload();
   await accountPage.locator('[data-page="account"]').first().click();
