@@ -126,7 +126,8 @@ try {
   page.on("pageerror", error => console.error("browser page error:", error.message));
   await page.goto(`http://127.0.0.1:${address.port}/`);
   await page.getByText("Обзор", { exact: true }).first().waitFor();
-  assert.match(await page.locator(".version-meta").innerText(), /Сайт v1\\.0\\.0[\\s\\S]*Приложение v1\\.0\\.0/);
+  const versionText = await page.locator(".version-meta").innerText();
+  assert.ok(versionText.includes("Сайт v1.0.0") && versionText.includes("Приложение v1.0.0"), versionText);
   await page.locator('[data-action="install-app"]').click();
   await page.getByText(/Для установки откройте меню браузера/).waitFor();
   await page.evaluate(() => {
