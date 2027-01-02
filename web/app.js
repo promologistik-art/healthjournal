@@ -320,13 +320,13 @@ function shell(content) {
         </nav>
         <div class="sidebar-bottom"><button class="theme-button account-nav-button" data-page="account"><span>◎</span>Аккаунт</button>
           <div class="sync-card"><span class="status-dot ${state.syncing ? "busy" : "ok"}"></span><div><strong>${state.syncing ? "Синхронизация…" : "Облачная синхронизация"}</strong><small>${navigator.onLine ? "Онлайн" : "Офлайн"} · ${state.offlineQueue.length} в очереди</small></div></div>
-          <button class="theme-button" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная тема" : "Тёмно-золотая тема"}</button>
+          <button class="theme-button" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная" : "Тёмно-золотая"}</button>
         </div>
       </aside>
       <main class="main-area">
         <header class="topbar">
           <div class="mobile-brand"><div class="brand-mark">H</div><strong>HealthJournal</strong></div>
-          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="theme-button mobile-theme" title="Переключить цветовую тему" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная тема" : "Тёмно-золотая"}</button><button class="account-top-button" data-page="account"><span aria-hidden="true">◎</span><span>Аккаунт</span></button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
+          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="theme-button mobile-theme" title="Переключить цветовую тему" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная" : "Тёмно-золотая"}</button><button class="account-top-button" data-page="account"><span aria-hidden="true">◎</span><span>Аккаунт</span></button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
         </header>
         <section class="page-content">
           ${state.error ? `<div class="alert error">${escapeHtml(state.error)}<button data-action="dismiss">×</button></div>` : ""}
@@ -550,8 +550,8 @@ function exportExcelReport() {
       local.push(header, filename, data);
       const directory = new Uint8Array([
         ...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0),
-        ...u16(0), ...u32(crc), ...u32(data.length), ...u32(data.length),
-        ...u16(filename.length), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)
+        ...u16(0), ...u16(0), ...u32(crc), ...u32(data.length), ...u32(data.length),
+        ...u16(filename.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)
       ]);
       central.push(directory, filename);
       offset += header.length + filename.length + data.length;
