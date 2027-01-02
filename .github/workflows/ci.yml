@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [feature/mvp-foundation]
+  pull_request:
+    branches: [feature/mvp-foundation]
+  workflow_dispatch:
+
+concurrency:
+  group: healthjournal-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: healthjournal
+          POSTGRES_USER: healthjournal
+          POSTGRES_PASSWORD: healthjournal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U healthjournal -d healthjournal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://healthjournal:healthjournal@localhost:5432/healthjournal
+      JWT_SECRET: ci-test-secret-change-me-with-at-least-32-bytes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python scripts/migrate.py
+      - run: python -m compileall -q app scripts
+      - run: pytest -q
+      - name: Validate Docker image
+        working-directory: .
+        run: docker build -f backend/Dockerfile -t healthjournal-api:ci .
+      - name: Validate Compose configuration
+        working-directory: .
+        run: cp .env.example .env && docker compose config --quiet
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate web JavaScript
+        run: node --check web/app.js
+      - name: Validate web manifest
+        run: node -e "JSON.parse(require('fs').readFileSync('web/manifest.webmanifest','utf8'))"
+      - name: Validate web shell files
+        run: test -s web/index.html && test -s web/app.css && test -s web/sw.js
+      - name: Install browser test runner
+        run: npm install --no-save playwright@1.57.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run desktop, mobile and offline web smoke tests
+        run: node web/tests/smoke.mjs
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - run: gradle -p android :app:assembleDebug -PHEALTHJOURNAL_API_BASE_URL=https://journal.pixispandora.xyz/v1/
+      - name: Name test APK
+        run: mkdir -p dist && cp android/app/build/outputs/apk/debug/app-debug.apk dist/HJappv1.apk
+      - run: gradle -p android :app:bundleRelease -PHEALTHJOURNAL_API_BASE_URL=https://journal.pixispandora.xyz/v1/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: healthjournal-android-builds
+          path: |
+            dist/HJappv1.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  android-install-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [31]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        run: gradle -p android :app:assembleDebug -PHEALTHJOURNAL_API_BASE_URL=https://journal.pixispandora.xyz/v1/
+      - name: Name test APK
+        run: mkdir -p dist && cp android/app/build/outputs/apk/debug/app-debug.apk dist/HJappv1.apk
+      - name: Install and launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-boot-timeout: 1200
+          script: |
+            adb install -r dist/HJappv1.apk
+            adb logcat -c
+            adb shell monkey -p com.pixispandora.healthjournal 1
+            sleep 10
+            adb shell pidof com.pixispandora.healthjournal || { echo "HealthJournal process did not remain alive after launch. Recent Android logs:"; adb logcat -d -t 2000; echo "Activity state:"; adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true; exit 1; }
