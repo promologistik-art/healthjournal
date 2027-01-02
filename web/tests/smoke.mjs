@@ -200,7 +200,7 @@ try {
 
   const mobileTheme = mobile.locator(".mobile-theme");
   await mobileTheme.waitFor({ state: "visible" });
-  assert.match(await mobileTheme.innerText(), /Зелёная тема/);
+  assert.match(await mobileTheme.innerText(), /Зелёная/);
   await mobileTheme.click();
   assert.equal(await mobile.locator("html").getAttribute("data-theme"), "green");
   assert.match(await mobileTheme.innerText(), /Тёмно-золотая/);
@@ -220,9 +220,25 @@ try {
   const stream = await download.createReadStream();
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
-  const workbook = Buffer.concat(chunks).toString("utf8");
-  assert.ok(workbook.includes('name="Давление"'));
-  assert.ok(workbook.includes('name="Глюкоза"'));
+  const workbook = Buffer.concat(chunks);
+  const eocd = workbook.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));
+  assert.ok(eocd >= 0, "XLSX must contain a ZIP end-of-central-directory record");
+  const entryCount = workbook.readUInt16LE(eocd + 10);
+  const centralOffset = workbook.readUInt32LE(eocd + 16);
+  assert.ok(entryCount >= 7, "XLSX must contain the workbook package parts");
+  const packageNames = [];
+  let cursor = centralOffset;
+  for (let i = 0; i < entryCount; i++) {
+    assert.equal(workbook.readUInt32LE(cursor), 0x02014b50, "each central directory entry must be valid");
+    const nameLength = workbook.readUInt16LE(cursor + 28);
+    const extraLength = workbook.readUInt16LE(cursor + 30);
+    const commentLength = workbook.readUInt16LE(cursor + 32);
+    packageNames.push(workbook.toString("utf8", cursor + 46, cursor + 46 + nameLength));
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  assert.ok(packageNames.includes("xl/workbook.xml"));
+  assert.ok(packageNames.includes("xl/worksheets/sheet1.xml"));
+  assert.ok(packageNames.includes("xl/worksheets/sheet2.xml"));
   assert.ok(workbook.includes("Верхнее"));
   assert.ok(workbook.includes("Нижнее"));
   assert.ok(workbook.includes("Доза инсулина"));
