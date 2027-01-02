@@ -195,6 +195,21 @@ try {
   }));
   assert.equal(dimensions.navVisible, true);
   assert.ok(dimensions.scrollWidth <= dimensions.width + 1, JSON.stringify(dimensions));
+  await mobile.locator('.mobile-nav [data-page="account"]').waitFor();
+  await mobile.getByRole("button", { name: /Аккаунт/ }).first().waitFor();
+
+  await page.locator('[data-page="reports"]').first().click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-action="export-excel"]').click();
+  const download = await downloadPromise;
+  assert.match(download.suggestedFilename(), /\.xls$/);
+  const stream = await download.createReadStream();
+  let workbook = "";
+  for await (const chunk of stream) workbook += chunk.toString("utf8");
+  assert.ok(workbook.includes('<Worksheet ss:Name="Измерения">'));
+  assert.ok(workbook.includes('<Worksheet ss:Name="Приём препаратов">'));
+  assert.ok(workbook.includes('<Worksheet ss:Name="Список препаратов">'));
+
   const accountPage = await context.newPage();
   await accountPage.route("https://telegram.org/js/telegram-widget.js?22", route => route.fulfill({
     status: 200, contentType: "application/javascript",
