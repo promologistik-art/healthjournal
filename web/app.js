@@ -6,8 +6,8 @@ const STORAGE = {
   theme: "hj.web.theme"
 };
 
-const SITE_VERSION = "1.0.0";
-const APP_VERSION = "1.0.0";
+const SITE_VERSION = "12.0.0";
+const APP_VERSION = "12.0.0";
 let deferredInstallPrompt = null;
 
 const state = {
@@ -330,7 +330,7 @@ function shell(content) {
       <main class="main-area">
         <header class="topbar">
           <div class="mobile-brand"><div class="brand-mark">H</div><strong>HealthJournal</strong></div>
-          <div class="topbar-meta"><div class="version-meta"><span>Сайт v${SITE_VERSION}</span><span>Приложение v${APP_VERSION}</span></div><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="theme-button mobile-theme" title="Переключить цветовую тему" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная" : "Тёмно-золотая"}</button><button class="account-top-button" data-page="account"><span aria-hidden="true">◎</span><span>Аккаунт</span></button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
+          <div class="topbar-meta"><div class="version-meta"><span>v${SITE_VERSION}</span><span>v${APP_VERSION}</span></div><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="theme-button mobile-theme" title="Переключить цветовую тему" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная" : "Тёмно-золотая"}</button><button class="account-top-button" data-page="account"><span aria-hidden="true">◎</span><span>Аккаунт</span></button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
         </header>
         <section class="page-content">
           ${state.error ? `<div class="alert error">${escapeHtml(state.error)}<button data-action="dismiss">×</button></div>` : ""}
