@@ -482,35 +482,121 @@ function xmlEscape(value) {
 
 function exportExcelReport() {
   const since = state.period === 0 ? 0 : Date.now() - state.period * 86400000;
-  const measurements = state.measurements.filter(item => new Date(item.measured_at).getTime() >= since)
-    .sort((a,b) => new Date(a.measured_at) - new Date(b.measured_at));
-  const medicationEntries = state.medicationEntries.filter(item => new Date(item.taken_at).getTime() >= since)
-    .sort((a,b) => new Date(a.taken_at) - new Date(b.taken_at));
-  const sheet = (name, headers, rows) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
-    [headers, ...rows].map(row => '<Row>' + row.map(value => {
-      const numeric = typeof value === "number" && Number.isFinite(value);
-      return '<Cell><Data xml:space="preserve" ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
-    }).join("") + '</Row>').join("") +
-    '</Table></Worksheet>';
-  const measurementRows = measurements.map(item => item.kind === "pressure"
-    ? ["Давление", formatDate(item.measured_at), item.systolic, item.diastolic, item.pulse ?? "", "", "мм рт. ст.", "", item.comment || ""]
-    : ["Глюкоза", formatDate(item.measured_at), "", "", "", item.value, item.unit === "mg_dl" ? "мг/дл" : "ммоль/л", item.measurement_context || "", item.comment || ""]);
-  const intakeRows = medicationEntries.map(item => [formatDate(item.taken_at), item.medication_name_snapshot || "Препарат", item.dose ?? "", item.dose_unit || "", item.comment || ""]);
-  const medicationRows = state.medications.slice().sort((a,b)=>a.name.localeCompare(b.name,"ru"))
-    .map(item => [item.name, item.form || "", item.default_dose_unit || "", item.notes || ""]);
-  const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
-    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
-    '<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office"><Title>Отчёт HealthJournal</Title><Author>HealthJournal</Author></DocumentProperties>' +
-    sheet("Измерения", ["Тип записи","Дата и время","Систолическое","Диастолическое","Пульс","Глюкоза","Единицы","Контекст","Комментарий"], measurementRows) +
-    sheet("Приём препаратов", ["Дата и время","Препарат","Доза","Единица дозы","Комментарий"], intakeRows) +
-    sheet("Список препаратов", ["Название","Форма","Единица дозы","Заметки"], medicationRows) + '</Workbook>';
-  const blob = new Blob(["\uFEFF", xml], {type:"application/vnd.ms-excel;charset=utf-8"});
+  const measurements = state.measurements
+    .filter(item => new Date(item.measured_at).getTime() >= since)
+    .sort((a,b) => new Date(b.measured_at) - new Date(a.measured_at));
+
+  const samaraParts = value => {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Samara", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(value));
+    return Object.fromEntries(parts.map(part => [part.type, part.value]));
+  };
+  const dateTime = value => {
+    const p = samaraParts(value);
+    return { date: p.day + "-" + p.month + "-" + p.year, time: p.hour + ":" + p.minute + ":" + p.second };
+  };
+  const legacyMeta = comment => {
+    const lines = String(comment || "").split(/\r?\n/);
+    let period = "", insulin = "";
+    const remaining = [];
+    for (const line of lines) {
+      const periodMatch = line.match(/^Период:\s*(.*)$/i);
+      const insulinMatch = line.match(/^Инсулин:\s*([\d.,]+)\s*ед\.?$/i);
+      if (periodMatch) period = periodMatch[1].trim();
+      else if (insulinMatch) insulin = insulinMatch[1].replace(",", ".");
+      else if (line.trim() && !/^Тип измерения Telegram-бота:/i.test(line.trim())) remaining.push(line.trim());
+    }
+    return { period, insulin, comment: remaining.join("\n") };
+  };
+  const pressureRows = measurements.filter(item => item.kind === "pressure").map(item => {
+    const dt = dateTime(item.measured_at), meta = legacyMeta(item.comment);
+    return [dt.date, dt.time, meta.period, item.systolic, item.diastolic, item.pulse ?? "", meta.comment];
+  });
+  const glucoseRows = measurements.filter(item => item.kind === "glucose").map(item => {
+    const dt = dateTime(item.measured_at), meta = legacyMeta(item.comment);
+    return [dt.date, dt.time, meta.period, Number(item.value), meta.comment, meta.insulin ? Number(meta.insulin) : ""];
+  });
+
+  const encoder = new TextEncoder();
+  const crc32 = bytes => {
+    let crc = -1;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    return (crc ^ -1) >>> 0;
+  };
+  const u16 = value => [value & 255, (value >>> 8) & 255];
+  const u32 = value => [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, (value >>> 24) & 255];
+  const joinBytes = chunks => {
+    const size = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const result = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+    return result;
+  };
+  const zipStore = files => {
+    const local = [], central = [];
+    let offset = 0;
+    for (const [name, content] of files) {
+      const filename = encoder.encode(name), data = encoder.encode(content), crc = crc32(data);
+      const header = new Uint8Array([
+        ...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0),
+        ...u16(0), ...u16(0), ...u32(crc), ...u32(data.length), ...u32(data.length),
+        ...u16(filename.length), ...u16(0)
+      ]);
+      local.push(header, filename, data);
+      const directory = new Uint8Array([
+        ...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0),
+        ...u16(0), ...u32(crc), ...u32(data.length), ...u32(data.length),
+        ...u16(filename.length), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)
+      ]);
+      central.push(directory, filename);
+      offset += header.length + filename.length + data.length;
+    }
+    const centralBytes = joinBytes(central);
+    const end = new Uint8Array([
+      ...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length),
+      ...u32(centralBytes.length), ...u32(offset), ...u16(0)
+    ]);
+    return joinBytes([...local, centralBytes, end]);
+  };
+  const cellXml = (value, ref, style = "") => {
+    const styleAttr = style ? ' s="' + style + '"' : "";
+    if (typeof value === "number" && Number.isFinite(value)) return '<c r="' + ref + '"' + styleAttr + '><v>' + value + '</v></c>';
+    return '<c r="' + ref + '" t="inlineStr"' + styleAttr + '><is><t xml:space="preserve">' + xmlEscape(value ?? "") + '</t></is></c>';
+  };
+  const columnName = index => {
+    let value = index + 1, name = "";
+    while (value > 0) { const rem = (value - 1) % 26; name = String.fromCharCode(65 + rem) + name; value = Math.floor((value - 1) / 26); }
+    return name;
+  };
+  const worksheet = (headers, rows, widths) => {
+    const allRows = [headers, ...rows];
+    const cols = widths.map((width, index) => '<col min="' + (index + 1) + '" max="' + (index + 1) + '" width="' + width + '" customWidth="1"/>').join("");
+    const sheetRows = allRows.map((row, rowIndex) => '<row r="' + (rowIndex + 1) + '"' + (rowIndex === 0 ? ' ht="20" customHeight="1"' : "") + '>' +
+      row.map((value, colIndex) => cellXml(value, columnName(colIndex) + (rowIndex + 1), rowIndex === 0 ? "1" : "")).join("") + '</row>').join("");
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>' + cols + '</cols><sheetData>' + sheetRows + '</sheetData></worksheet>';
+  };
+  const files = [
+    ["[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+    ["_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ["xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Давление" sheetId="1" r:id="rId1"/><sheet name="Глюкоза" sheetId="2" r:id="rId2"/></sheets></workbook>'],
+    ["xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ["xl/styles.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs></styleSheet>'],
+    ["xl/worksheets/sheet1.xml", worksheet(["Дата","Время","Период","Верхнее","Нижнее","Пульс","Комментарий"], pressureRows, [12,10,8,10,10,8,40])],
+    ["xl/worksheets/sheet2.xml", worksheet(["Дата","Время","Период","Глюкоза","Комментарий","Доза инсулина"], glucoseRows, [12,10,8,10,40,15])]
+  ];
+  const blob = new Blob([zipStore(files)], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a"); link.href = url;
-  link.download = "healthjournal-report-" + new Date().toISOString().slice(0,10) + ".xls";
+  link.download = "healthjournal-report-" + new Date().toISOString().slice(0,10) + ".xlsx";
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  state.notice = "Excel-отчёт подготовлен: измерения и приём препаратов за выбранный период."; render();
+  state.notice = "Excel-отчёт подготовлен в формате Telegram-бота: отдельные листы давления и глюкозы."; render();
 }
 function reportsPage() {
   const since = state.period === 0 ? 0 : Date.now() - state.period * 86400000;
