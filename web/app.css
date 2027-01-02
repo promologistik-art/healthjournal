@@ -32,3 +32,139 @@
 .record-row .record-actions{margin:0 0 0 auto;padding:0;border:0;flex:none}
 .danger-text{color:var(--danger)}
 @media(max-width:760px){.record-row{flex-wrap:wrap}.record-row .record-actions{width:100%;justify-content:flex-end}.record-actions .text-button{padding:7px 5px;font-size:10px}}
+
+
+/* PIXISPANDORA visual system — dark glass and warm gold */
+:root{
+  --bg:#080807;--surface:rgba(18,16,12,.84);--surface-2:rgba(27,23,16,.82);--surface-3:rgba(39,31,20,.84);
+  --text:#f4efe4;--muted:#c0b49f;--subtle:#a5967d;--line:rgba(218,177,104,.24);
+  --accent:#d8ad62;--accent-ink:#171108;--mint:rgba(216,173,98,.13);--violet:rgba(190,157,104,.14);--amber:rgba(240,212,154,.16);
+  --danger:#ff9990;--shadow:0 16px 42px rgba(0,0,0,.24);
+}
+:root[data-theme=light]{
+  --bg:#f4f0e8;--surface:rgba(255,253,248,.88);--surface-2:rgba(246,239,225,.88);--surface-3:#eee4d2;
+  --text:#292218;--muted:#665b49;--subtle:#81745f;--line:rgba(139,100,43,.22);
+  --accent:#94651f;--accent-ink:#fffaf0;--mint:rgba(148,101,31,.11);--violet:rgba(125,94,52,.10);--amber:rgba(171,119,42,.12);
+  --danger:#a7352c;--shadow:0 16px 42px rgba(70,49,20,.08);
+}
+html{background:var(--bg)}
+body{
+  font-size:16px;line-height:1.6;
+  background:
+    radial-gradient(ellipse at 82% 8%,rgba(142,94,27,.16),transparent 34%),
+    radial-gradient(ellipse at 12% 58%,rgba(116,79,31,.10),transparent 36%),
+    radial-gradient(1px 1px at 12% 18%,rgba(242,214,155,.45) 99%,transparent),
+    radial-gradient(1px 1px at 82% 24%,rgba(242,214,155,.38) 99%,transparent),
+    radial-gradient(1px 1px at 63% 73%,rgba(242,214,155,.32) 99%,transparent),
+    var(--bg);
+  background-size:auto,auto,380px 330px,470px 390px,520px 440px,auto;
+}
+.sidebar,.topbar,.mobile-nav,.metric-card,.panel,.history-card,.welcome-banner,.sync-card,.telegram-widget-panel{
+  background:linear-gradient(135deg,rgba(26,22,16,.84),rgba(10,10,9,.78));
+  border-color:rgba(218,177,104,.25);
+  -webkit-backdrop-filter:blur(12px) saturate(140%);
+  backdrop-filter:blur(12px) saturate(140%);
+}
+.sidebar{box-shadow:8px 0 34px rgba(0,0,0,.16)}
+.brand strong{font-size:17px;letter-spacing:.04em;color:#e8d8b8}
+.brand-mark{background:linear-gradient(145deg,rgba(216,173,98,.22),rgba(80,54,23,.18));color:#f0d49a;border-color:rgba(216,173,98,.42)}
+.nav-caption,.eyebrow,.banner-kicker{font-size:12px;letter-spacing:1.7px;color:#c5a36b}
+.nav-item{height:49px;font-size:15px;gap:14px;border:1px solid transparent}
+.nav-item.active{background:rgba(216,173,98,.13);color:#f0d49a;border-color:rgba(216,173,98,.24)}
+.nav-icon{font-size:21px;width:24px;color:#d8ad62}
+.sync-card strong{font-size:13px}.sync-card small{font-size:12px}
+.theme-button{height:46px;font-size:14px}
+.main-area{background:transparent}
+.topbar{border-color:var(--line)}
+.topbar-meta{font-size:13px;gap:12px}
+.account-top-button{
+  min-height:40px;padding:0 13px;display:inline-flex;align-items:center;gap:8px;
+  border:1px solid rgba(216,173,98,.4);border-radius:10px;background:rgba(216,173,98,.10);
+  color:#f0d49a;font-size:14px;font-weight:700;
+}
+.account-top-button>span:first-child{font-size:19px}
+.page-content{padding-top:40px}
+.page-heading h1{font-size:clamp(30px,3vw,39px);letter-spacing:-.7px}
+.page-heading p{font-size:15px;line-height:1.55}
+.button{font-size:15px;padding:13px 19px;border-radius:10px}
+.button.primary{background:linear-gradient(110deg,#f0d49a,#bd8d43);color:#171108;box-shadow:0 8px 26px rgba(193,139,59,.16)}
+.text-button{font-size:14px}
+.welcome-banner{border-color:rgba(255,191,87,.38);background:linear-gradient(110deg,rgba(24,18,13,.82),rgba(8,8,10,.76),rgba(28,19,10,.82))}
+.welcome-banner h2{font-size:29px;color:#f5f0e7}
+.welcome-banner p{font-size:14px;line-height:1.65}
+.section-title h2,.panel-heading h2{font-size:19px}
+.section-title p,.panel-heading p{font-size:13px}
+.metric-card{padding:20px}
+.metric-top{font-size:14px}
+.metric-icon{width:38px;height:38px;font-size:20px;color:#e3bd78}
+.metric-value{font-size:32px}
+.metric-value small{font-size:13px}
+.metric-hint{font-size:12px;white-space:normal}
+.panel{padding:22px}
+.record-main strong{font-size:15px}.record-main small{font-size:13px}
+.record-symbol{width:40px;height:40px;font-size:18px}
+.record-value strong{font-size:16px}.record-value span{font-size:12px}
+.entry-form label,.stack-form label{font-size:14px;gap:8px}
+.entry-form input,.entry-form select,.entry-form textarea,.stack-form input,.stack-form select,.stack-form textarea{
+  min-height:48px;padding:12px 13px;font-size:16px;border-color:rgba(218,177,104,.25);
+  background:rgba(7,7,6,.48);
+}
+.entry-form textarea,.stack-form textarea{min-height:84px}
+.muted,.history-date{font-size:13px}
+.history-card{padding:19px}
+.history-reading strong{font-size:27px}
+.history-reading span,.history-comment{font-size:13px}
+.period-switch{background:rgba(20,17,12,.82);border-color:var(--line)}
+.period-switch button{font-size:14px;padding:10px 15px}
+.bar-wrap small{font-size:10px}
+.account-nav-button{width:100%;margin-bottom:12px;justify-content:flex-start}
+.account-panel{padding:25px}
+.account-id,.account-status,.telegram-widget-panel{border-color:var(--line);background:rgba(13,12,10,.55)}
+.account-id span,.account-status p,.telegram-widget-panel p{font-size:15px}
+.account-id code{font-size:14px}
+.account-status{padding:18px}
+.telegram-widget-panel{padding:22px}
+.telegram-widget-panel h3{font-size:21px}
+.account-footnote{font-size:13px}
+.mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr));padding:8px 4px max(8px,env(safe-area-inset-bottom))}
+.mobile-nav .nav-item{height:58px;gap:2px;font-size:11px;line-height:1.2;padding:4px 1px}
+.mobile-nav .nav-icon{font-size:20px;width:auto}
+.mobile-nav .nav-item.active{background:rgba(216,173,98,.15)}
+@media(max-width:760px){
+  .sidebar{display:none}
+  .topbar{height:64px;padding:0 12px}
+  .topbar-meta{gap:7px;font-size:12px}
+  .account-top-button{min-height:39px;padding:0 9px;font-size:13px}
+  .account-top-button>span:first-child{font-size:18px}
+  .page-content{padding:25px 15px 20px}
+  .page-heading h1{font-size:30px}
+  .page-heading p{font-size:15px}
+  .page-heading .button{width:100%;justify-content:center}
+  .welcome-banner{padding:22px 18px}
+  .welcome-banner h2{font-size:24px}
+  .welcome-banner p{font-size:13px}
+  .metrics-grid,.metrics-grid.compact{gap:10px}
+  .metric-card{padding:14px}
+  .metric-top{font-size:12px;align-items:flex-start}
+  .metric-value{font-size:25px}
+  .metric-hint{font-size:11px}
+  .section-title h2,.panel-heading h2{font-size:18px}
+  .section-title p,.panel-heading p{font-size:13px}
+  .panel{padding:17px}
+  .record-main strong{font-size:14px}
+  .record-main small{font-size:12px}
+  .record-value strong{font-size:15px}
+  .record-value span{font-size:11px}
+  .entry-form label,.stack-form label{font-size:14px}
+  .entry-form input,.entry-form select,.entry-form textarea,.stack-form input,.stack-form select,.stack-form textarea{font-size:16px;min-height:48px}
+  .period-switch button{font-size:12px}
+  .mobile-nav{left:0;right:0}
+  .mobile-nav .nav-item{font-size:10px}
+}
+@media(max-width:390px){
+  .topbar-meta>span:not(.live-dot){display:none}
+  .mobile-nav .nav-item{font-size:9px}
+  .mobile-nav .nav-icon{font-size:18px}
+  .metrics-grid,.metrics-grid.compact{grid-template-columns:1fr 1fr}
+  .metric-value{font-size:23px}
+}
