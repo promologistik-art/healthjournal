@@ -634,9 +634,37 @@ async function mountTelegramWidget() {
         if (result.history_import?.imported > 0) await syncAll();
       }
     } catch (error) {
-      state.error = state.telegramMode === "link" && /This Telegram account is linked to another HealthJournal account/i.test(error.message)
-        ? "Этот Telegram уже привязан к другому аккаунту. Чтобы открыть существующий дневник на этом устройстве, выберите «Войти на этом устройстве через Telegram»."
-        : (error.message || "Не удалось подтвердить Telegram.");
+      const identityAlreadyUsed = /This Telegram account is linked to another HealthJournal account/i.test(error.message);
+      if (identityAlreadyUsed && state.telegramMode === "link") {
+        try {
+          if (!navigator.onLine) throw new Error("Для входа в существующий аккаунт нужно подключение к интернету.");
+          if (state.offlineQueue.length) throw new Error("На этом устройстве есть несинхронизированные записи. Сначала синхронизируйте их; они не будут автоматически перенесены в другой аккаунт.");
+          if (state.syncing) throw new Error("Дождитесь завершения текущей синхронизации.");
+          const installation = createInstallationIdentity();
+          const recovered = await rawRequest("identities/telegram/recover", {
+            method: "POST",
+            body: JSON.stringify(Object.assign({}, payload, installation, {
+              device_name: "Web · " + (navigator.userAgent.includes("Mobile") ? "Mobile" : "Desktop")
+            }))
+          });
+          saveInstallationIdentity(installation);
+          saveSession(recovered);
+          state.sequence = 0;
+          state.measurements = [];
+          state.medications = [];
+          state.medicationEntries = [];
+          state.offlineQueue = [];
+          persistLocalData();
+          state.linkedIdentities = [{provider:"telegram", provider_username: payload.username || null}];
+          state.telegramMode = "none";
+          state.notice = "Telegram уже был привязан. Выполнен вход в существующий аккаунт; загружаем дневник.";
+          await syncAll();
+        } catch (recoveryError) {
+          state.error = recoveryError.message || "Не удалось войти в существующий аккаунт через Telegram.";
+        }
+      } else {
+        state.error = error.message || "Не удалось подтвердить Telegram.";
+      }
     } finally {
       state.telegramBusy = false;
       render();
