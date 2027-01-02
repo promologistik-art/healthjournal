@@ -195,3 +195,44 @@ body{
 :root[data-theme=light] .account-top-button{color:#76501a;background:rgba(148,101,31,.10)}
 @media(max-width:760px){.mobile-nav .nav-item{font-size:11px}}
 @media(max-width:390px){.mobile-nav .nav-item{font-size:10.5px}}
+
+
+/* Glass panels: visibly translucent, matching the PIXISPANDORA portal. */
+:root{--surface:rgba(18,16,12,.18);--surface-2:rgba(27,23,16,.22);--surface-3:rgba(39,31,20,.28)}
+.sidebar,.topbar,.mobile-nav,.metric-card,.panel,.history-card,.welcome-banner,.sync-card,.telegram-widget-panel{
+  background:linear-gradient(135deg,rgba(26,22,16,.23),rgba(10,10,9,.14));
+  border-color:rgba(218,177,104,.28);
+  -webkit-backdrop-filter:blur(26px) saturate(175%);
+  backdrop-filter:blur(26px) saturate(175%);
+}
+.welcome-banner{background:linear-gradient(110deg,rgba(24,18,13,.28),rgba(8,8,10,.18),rgba(28,19,10,.27))}
+.account-id,.account-status{background:rgba(13,12,10,.22)}
+.telegram-widget-panel{background:rgba(13,12,10,.24)}
+.period-switch{background:rgba(20,17,12,.28)}
+.entry-form input,.entry-form select,.entry-form textarea,.stack-form input,.stack-form select,.stack-form textarea{background:rgba(7,7,6,.30)}
+.page-heading{align-items:center}
+.metric-top{min-height:44px;align-items:center}
+.metric-top>span:first-child{display:flex;align-items:center;min-height:40px;line-height:1.35;flex:1}
+.metric-icon{width:40px;height:40px;flex:0 0 40px}
+.panel-heading{align-items:center}
+.record-row{align-items:center}
+.record-symbol{width:40px;height:40px;flex:0 0 40px}
+.record-main{display:flex;flex-direction:column;justify-content:center;min-height:40px}
+.record-value{min-width:100px;align-content:center;justify-items:end}
+.history-top{min-height:40px}
+.history-reading{align-items:center}
+.nav-item{align-items:center}
+.nav-icon{display:inline-grid;place-items:center;flex:0 0 24px;line-height:1}
+.mobile-nav .nav-item{align-items:center;justify-content:center;text-align:center}
+:root[data-theme=light] .sidebar,:root[data-theme=light] .topbar,:root[data-theme=light] .mobile-nav,
+:root[data-theme=light] .metric-card,:root[data-theme=light] .panel,:root[data-theme=light] .history-card,
+:root[data-theme=light] .welcome-banner,:root[data-theme=light] .sync-card,:root[data-theme=light] .telegram-widget-panel{
+  background:linear-gradient(135deg,rgba(255,253,248,.34),rgba(245,237,222,.22));
+  -webkit-backdrop-filter:blur(26px) saturate(175%);backdrop-filter:blur(26px) saturate(175%);
+}
+:root[data-theme=light] .account-id,:root[data-theme=light] .account-status{background:rgba(255,255,255,.28)}
+:root[data-theme=light] .telegram-widget-panel{background:rgba(255,255,255,.30)}
+:root[data-theme=light] .entry-form input,:root[data-theme=light] .entry-form select,
+:root[data-theme=light] .entry-form textarea,:root[data-theme=light] .stack-form input,
+:root[data-theme=light] .stack-form select,:root[data-theme=light] .stack-form textarea{background:rgba(255,255,255,.38)}
+@media(max-width:760px){.page-heading{align-items:flex-start}.metric-top{min-height:42px}.record-value{min-width:86px}}
