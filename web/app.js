@@ -491,17 +491,22 @@ function exportExcelReport() {
   const medicationEntries = state.medicationEntries.filter(item => inPeriod(item.taken_at))
     .sort((a,b) => new Date(b.taken_at) - new Date(a.taken_at));
   const dateParts = value => {
-    const d = new Date(value), pad = n => String(n).padStart(2, "0"), hour = d.getHours();
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Samara", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(value)).map(part => [part.type, part.value]));
+    const hour = Number(parts.hour);
     return {
-      date: `${pad(d.getDate())}-${pad(d.getMonth()+1)}-${d.getFullYear()}`,
-      time: `${pad(hour)}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
+      date: `${parts.day}-${parts.month}-${parts.year}`,
+      time: `${parts.hour}:${parts.minute}:${parts.second}`,
       period: hour < 5 ? "Ночь" : hour < 12 ? "Утро" : hour < 18 ? "День" : "Вечер"
     };
   };
-  const sheet = (name, headers, rows) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
-    [headers, ...rows].map(row => '<Row>' + row.map(value => {
+  const sheet = (name, headers, rows, widths = []) => '<Worksheet ss:Name="' + xmlEscape(name) + '"><Table>' +
+    widths.map((width,index) => '<Column ss:Index="' + (index+1) + '" ss:Width="' + Math.round(width*5.25) + '"/>').join("") +
+    [headers, ...rows].map((row,index) => '<Row' + (index === 0 ? ' ss:Height="20"' : '') + '>' + row.map(value => {
       const numeric = typeof value === "number" && Number.isFinite(value);
-      return '<Cell><Data xml:space="preserve" ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
+      return '<Cell' + (index === 0 ? ' ss:StyleID="Header"' : '') + '><Data xml:space="preserve" ss:Type="' + (numeric ? "Number" : "String") + '">' + xmlEscape(value) + '</Data></Cell>';
     }).join("") + '</Row>').join("") +
     '</Table></Worksheet>';
   // The first two worksheets reproduce the Telegram bot's workbook layout.
@@ -519,9 +524,10 @@ function exportExcelReport() {
     .map(item => [item.name, item.form || "", item.default_dose_unit || "", item.notes || ""]);
   const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
     '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+    '<Styles><Style ss:ID="Header"><Font ss:Bold="1"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style></Styles>' +
     '<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office"><Title>Отчёт HealthJournal</Title><Author>HealthJournal</Author></DocumentProperties>' +
-    sheet("Давление", ["Дата","Время","Период","Верхнее","Нижнее","Пульс","Комментарий"], pressureRows) +
-    sheet("Глюкоза", ["Дата","Время","Период","Глюкоза","Комментарий","Доза инсулина"], glucoseRows) +
+    sheet("Давление", ["Дата","Время","Период","Верхнее","Нижнее","Пульс","Комментарий"], pressureRows, [12,10,8,10,10,8,40]) +
+    sheet("Глюкоза", ["Дата","Время","Период","Глюкоза","Комментарий","Доза инсулина"], glucoseRows, [12,10,8,10,40,15]) +
     sheet("Приём препаратов", ["Дата и время","Препарат","Доза","Единица дозы","Комментарий"], intakeRows) +
     sheet("Список препаратов", ["Название","Форма","Единица дозы","Заметки"], medicationRows) + '</Workbook>';
   const blob = new Blob(["\uFEFF", xml], {type:"application/vnd.ms-excel;charset=utf-8"});
