@@ -6,6 +6,10 @@ const STORAGE = {
   theme: "hj.web.theme"
 };
 
+const SITE_VERSION = "1.0.0";
+const APP_VERSION = "1.0.0";
+let deferredInstallPrompt = null;
+
 const state = {
   page: "home",
   theme: localStorage.getItem(STORAGE.theme) === "green" ? "green" : "dark",
@@ -326,7 +330,7 @@ function shell(content) {
       <main class="main-area">
         <header class="topbar">
           <div class="mobile-brand"><div class="brand-mark">H</div><strong>HealthJournal</strong></div>
-          <div class="topbar-meta"><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="theme-button mobile-theme" title="Переключить цветовую тему" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная" : "Тёмно-золотая"}</button><button class="account-top-button" data-page="account"><span aria-hidden="true">◎</span><span>Аккаунт</span></button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
+          <div class="topbar-meta"><div class="version-meta"><span>Сайт v${SITE_VERSION}</span><span>Приложение v${APP_VERSION}</span></div><span class="live-dot"></span><span>${state.syncing ? "Синхронизация" : state.offlineQueue.length ? `${state.offlineQueue.length} ожидают отправки` : navigator.onLine ? "Данные обновлены" : "Офлайн"}</span><button class="theme-button mobile-theme" title="Переключить цветовую тему" data-action="theme"><span>${state.theme === "dark" ? "◉" : "◐"}</span>${state.theme === "dark" ? "Зелёная" : "Тёмно-золотая"}</button><button class="account-top-button" data-page="account"><span aria-hidden="true">◎</span><span>Аккаунт</span></button><button class="icon-button" title="Синхронизировать" data-action="sync">↻</button></div>
         </header>
         <section class="page-content">
           ${state.error ? `<div class="alert error">${escapeHtml(state.error)}<button data-action="dismiss">×</button></div>` : ""}
@@ -375,7 +379,7 @@ function homePage() {
   const medsToday = state.medicationEntries.filter(item => new Date(item.taken_at).toDateString() === new Date().toDateString()).length;
   return `
     ${pageHeading("ВАШЕ ЗДОРОВЬЕ", todayGreeting(), "Ваши показатели и записи в одном месте.", '<button class="button primary" data-page="pressure">＋ Добавить запись</button>')}
-    <div class="welcome-banner"><div><span class="banner-kicker">HEALTHJOURNAL</span><h2>Внимание к себе —<br>это хорошая привычка.</h2><p>Фиксируйте показатели, следите за динамикой и храните историю.</p></div><div class="banner-art"><div class="pulse-line">⌁</div><div class="pulse-ring"></div></div></div>
+    <div class="welcome-banner"><div class="welcome-copy"><span class="banner-kicker">HEALTHJOURNAL</span><h2>Внимание к себе —<br>это хорошая привычка.</h2><p>Фиксируйте показатели, следите за динамикой и храните историю.</p></div><div class="banner-action"><button class="button primary install-button" data-action="install-app">Скачать HealthJournal</button></div></div>
     <div class="section-title"><div><h2>Последние показатели</h2><p>Самые свежие записи в дневнике</p></div></div>
     <div class="metrics-grid">
       ${metricCard("Артериальное давление", pressure ? `${number(pressure.systolic)}<i>/</i>${number(pressure.diastolic)}` : "—", pressure ? "мм рт. ст." : "пока нет записей", "♥", "mint", pressure ? formatDate(pressure.measured_at) : "Добавьте первое измерение")}
@@ -910,7 +914,30 @@ $("#app").addEventListener("click", async event => {
   }
   const actionButton = event.target.closest("[data-action]");
   const action = actionButton?.dataset.action;
-  if (action === "telegram-mode") {
+  if (action === "install-app") {
+    const installed = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    if (installed) {
+      state.notice = "HealthJournal уже установлен на этом устройстве.";
+      render();
+    } else if (deferredInstallPrompt) {
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      state.notice = choice?.outcome === "accepted"
+        ? "Установка HealthJournal началась."
+        : "Установка отменена. Её можно запустить позже этой кнопкой.";
+      render();
+    } else {
+      const ua = navigator.userAgent || "";
+      state.notice = /iPhone|iPad|iPod/i.test(ua)
+        ? "Для установки на iPhone: откройте HealthJournal в Safari, нажмите «Поделиться» и выберите «На экран Домой»."
+        : /Android/i.test(ua)
+          ? "Для установки: откройте меню браузера ⋮ и выберите «Установить приложение» или «Добавить на главный экран»."
+          : "Для установки откройте меню браузера или значок установки в адресной строке и выберите «Установить HealthJournal», если такой пункт доступен.";
+      render();
+    }
+  } else if (action === "telegram-mode") {
     state.telegramMode = actionButton.dataset.mode === "recover" ? "recover" : "link";
     render();
   } else if (action === "theme") {
@@ -991,6 +1018,15 @@ $("#app").addEventListener("click", async event => {
   } else if (action === "dismiss") {
     state.error = ""; state.notice = ""; render();
   }
+});
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  state.notice = "HealthJournal установлен на этом устройстве.";
+  render();
 });
 $("#app").addEventListener("submit", handleSubmit);
 window.addEventListener("online", () => syncAll());

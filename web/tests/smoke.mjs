@@ -126,6 +126,18 @@ try {
   page.on("pageerror", error => console.error("browser page error:", error.message));
   await page.goto(`http://127.0.0.1:${address.port}/`);
   await page.getByText("Обзор", { exact: true }).first().waitFor();
+  const versionText = await page.locator(".version-meta").innerText();
+  assert.ok(versionText.includes("Сайт v1.0.0") && versionText.includes("Приложение v1.0.0"), versionText);
+  await page.locator('[data-action="install-app"]').click();
+  await page.getByText(/Для установки откройте меню браузера/).waitFor();
+  await page.evaluate(() => {
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    event.prompt = async () => {};
+    event.userChoice = Promise.resolve({ outcome: "accepted" });
+    window.dispatchEvent(event);
+  });
+  await page.locator('[data-action="install-app"]').click();
+  await page.getByText("Установка HealthJournal началась.").waitFor();
   await page.locator('[data-page="pressure"]').first().click();
   await page.locator('#pressure-form [name="systolic"]').fill("120");
   await page.locator('#pressure-form [name="diastolic"]').fill("80");
